@@ -1,0 +1,17 @@
+<svg width="512" height="512" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="aciloraGrad" x1="0" y1="0" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F8A8A" />
+      <stop offset="100%" stop-color="#0A5454" />
+    </linearGradient>
+  </defs>
+  <rect width="56" height="56" rx="14" fill="url(#aciloraGrad)"/>
+  <path d="M13.5 21V15.5C13.5 14.3954 14.3954 13.5 15.5 13.5H21" stroke="#99F6E4" stroke-width="3" stroke-linecap="round"/>
+  <path d="M35 13.5H40.5C41.6046 13.5 42.5 14.3954 42.5 15.5V21" stroke="#99F6E4" stroke-width="3" stroke-linecap="round"/>
+  <path d="M13.5 35V40.5C13.5 41.6046 14.3954 42.5 15.5 42.5H21" stroke="#99F6E4" stroke-width="3" stroke-linecap="round"/>
+  <path d="M42.5 35V40.5C42.5 41.6046 41.6046 42.5 40.5 42.5H35" stroke="#99F6E4" stroke-width="3" stroke-linecap="round"/>
+  <rect x="20.2" y="23" width="3.8" height="10" rx="1.9" fill="#FFFFFF"/>
+  <rect x="26.1" y="17.5" width="3.8" height="21" rx="1.9" fill="#FFFFFF"/>
+  <rect x="32" y="21" width="3.8" height="14" rx="1.9" fill="#FFFFFF"/>
+  <circle cx="38.2" cy="17.8" r="2.6" fill="#F87171"/>
+</svg>

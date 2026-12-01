@@ -1,0 +1,1633 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import QRCode from 'qrcode';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  BellRing,
+  CheckCircle2,
+  Download,
+  Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileAudio,
+  FileVideo,
+  FolderKanban,
+  Image as ImageIcon,
+  KeyRound,
+  Lock,
+  LogOut,
+  Mail,
+  Plus,
+  Printer,
+  QrCode,
+  Search,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import {
+  useAcilora,
+  type GuideCategory,
+  type GuideItem,
+  type TriageTone,
+} from '@/store/aciloraStore';
+import {
+  uploadAudioSilently,
+  uploadImageSilently,
+  uploadVideoSilently,
+} from '@/lib/cdnPipeline';
+import {
+  AccessibleModalDialog,
+  useAccessibleFormValidation,
+} from '@/components/ui/MotionPrimitives';
+import { AciloraLogo } from '@/components/brand/AciloraLogo';
+import { cn } from '@/lib/utils';
+
+interface AdminUserProfile {
+  email: string;
+  name: string;
+  role: string;
+}
+
+const STOCK_HOSPITAL_IMAGES = [
+  { label: 'Acil Servis Ana Giriş', url: '/images/acil-giris.webp' },
+  { label: 'Kayıt ve Triyaj Bankosu', url: '/images/kirmizi-alan.webp' },
+  { label: 'Kritik Müdahale Hekimi', url: '/images/sari-alan.webp' },
+  { label: 'Damar Yolu ve Kan Alma', url: '/images/ilk-yardim-kit.webp' },
+  { label: 'Poliklinik Muayene Hekimi', url: '/images/triyaj.webp' },
+  { label: 'Kalp ve İlk Yardım', url: '/images/radyoloji-lab.webp' },
+  { label: 'İlk Yardım Uzmanı', url: '/images/yesil-alan.webp' },
+  { label: 'Taburculuk ve İlaç', url: '/images/ilk-yardim-ilac.webp' },
+];
+
+const CATEGORY_LABELS: Record<GuideCategory, string> = {
+  'ana-giris': 'Acil Ana Giriş',
+  'acil-bolum': 'Acil Servis Bölümü',
+  'ilk-yardim': 'İlk ve Acil Yardım',
+};
+
+const QrPreviewBox: React.FC<{ slug: string; size?: number }> = ({ slug, size = 56 }) => {
+  const [qr, setQr] = useState('');
+  useEffect(() => {
+    const url = `${window.location.origin}/rehber/${slug}`;
+    QRCode.toDataURL(url, {
+      width: size * 2,
+      margin: 1,
+      color: { dark: '#0B192C', light: '#FFFFFF' },
+    })
+      .then(setQr)
+      .catch(() => {});
+  }, [slug, size]);
+
+  if (!qr) {
+    return (
+      <div
+        style={{ width: size, height: size }}
+        className="rounded-lg bg-slate-100 shrink-0"
+      />
+    );
+  }
+  return (
+    <img
+      src={qr}
+      alt="QR Kod"
+      width={size}
+      height={size}
+      style={{ width: size, height: size }}
+      className="rounded-lg border border-slate-200 bg-white shrink-0"
+    />
+  );
+};
+
+export const AdminPanelPage: React.FC = () => {
+  const {
+    guides,
+    alerts,
+    upsertGuide,
+    deleteGuide,
+    addAlert,
+    toggleAlertActive,
+    deleteAlert,
+  } = useAcilora();
+
+  // Enterprise server-verified session state
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [adminUser, setAdminUser] = useState<AdminUserProfile | null>(null);
+
+  // Login Form state
+  const [emailInput, setEmailInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  // Sidebar section state
+  const [section, setSection] = useState<'list' | 'editor' | 'alerts' | 'qrcodes' | 'security'>('list');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | GuideCategory>('all');
+  const [toastMsg, setToastMsg] = useState('');
+
+  // Content Editor state
+  const [editingGuide, setEditingGuide] = useState<GuideItem | null>(null);
+  const [isNewItem, setIsNewItem] = useState(false);
+  const [stepsText, setStepsText] = useState('');
+  const [neverText, setNeverText] = useState('');
+  const [uploadStatus, setUploadStatus] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
+
+  // Delete confirmation modal state
+  const [guideToDelete, setGuideToDelete] = useState<GuideItem | null>(null);
+
+  // QR Print/Download modal state
+  const [qrModalGuide, setQrModalGuide] = useState<GuideItem | null>(null);
+  const [highResQr, setHighResQr] = useState('');
+
+  // Alert Form state
+  const [alertTitle, setAlertTitle] = useState('');
+  const [alertMessage, setAlertMessage] = useState('');
+  const [alertSeverity, setAlertSeverity] = useState<'critical' | 'warning' | 'info'>('critical');
+  const [alertTarget, setAlertTarget] = useState<string>('all');
+
+  // Account Security / Change Password Form state
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [pwdMessage, setPwdMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const loginFormRef = useRef<HTMLFormElement>(null);
+  const alertFormRef = useRef<HTMLFormElement>(null);
+  useAccessibleFormValidation(loginFormRef);
+  useAccessibleFormValidation(alertFormRef);
+
+  useEffect(() => {
+    document.title = 'Kurumsal Yönetim Girişi — Acilora';
+    const prevLegibility = document.documentElement.dataset.legibility;
+    document.documentElement.dataset.legibility = 'normal';
+
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.authenticated && data.user) {
+          setAdminUser(data.user);
+          setNewEmail(data.user.email);
+          document.title = 'Yönetim Paneli — Acilora';
+        }
+      })
+      .catch(() => {})
+      .finally(() => setCheckingAuth(false));
+
+    return () => {
+      if (prevLegibility) {
+        document.documentElement.dataset.legibility = prevLegibility;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!qrModalGuide) return;
+    const directUrl = `${window.location.origin}/rehber/${qrModalGuide.slug}`;
+    QRCode.toDataURL(directUrl, {
+      width: 600,
+      margin: 2,
+      color: { dark: '#0B192C', light: '#FFFFFF' },
+    })
+      .then(setHighResQr)
+      .catch(() => {});
+  }, [qrModalGuide]);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 3200);
+  };
+
+  const filteredGuides = useMemo(() => {
+    return guides.filter((g) => {
+      const matchCat = categoryFilter === 'all' || g.category === categoryFilter;
+      const q = searchQuery.trim().toLowerCase();
+      const matchQuery =
+        !q ||
+        g.title.toLowerCase().includes(q) ||
+        g.locationLabel.toLowerCase().includes(q) ||
+        g.summary.toLowerCase().includes(q);
+      return matchCat && matchQuery;
+    });
+  }, [guides, categoryFilter, searchQuery]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setLoginBusy(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          email: emailInput.trim(),
+          password: passwordInput,
+          remember: rememberMe,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.authenticated) {
+        setAuthError(data.error || 'Kurumsal e-posta adresi veya parola doğrulanamadı.');
+        return;
+      }
+      setAdminUser(data.user);
+      setNewEmail(data.user.email);
+      setPasswordInput('');
+      document.title = 'Yönetim Paneli — Acilora';
+    } catch {
+      setAuthError('Sunucu ile güvenli bağlantı kurulamadı.');
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+    } catch {
+      // Ignore network error
+    }
+    setAdminUser(null);
+    setPasswordInput('');
+    document.title = 'Kurumsal Yönetim Girişi — Acilora';
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdMessage(null);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          currentPassword: currentPwd,
+          newEmail: newEmail.trim(),
+          newPassword: newPwd,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPwdMessage({ ok: false, text: data.error || 'Güncelleme başarısız oldu.' });
+        return;
+      }
+      setAdminUser(data.user);
+      setCurrentPwd('');
+      setNewPwd('');
+      setPwdMessage({ ok: true, text: 'Kurumsal giriş bilgileriniz başarıyla güncellendi.' });
+    } catch {
+      setPwdMessage({ ok: false, text: 'Bağlantı hatası oluştu.' });
+    }
+  };
+
+  const openCreateForm = () => {
+    const num = guides.length + 1;
+    const fresh: GuideItem = {
+      id: `g-${Date.now()}`,
+      slug: `bolum-${Date.now().toString().slice(-5)}`,
+      qrCodeLabel: `QR-${String(num).padStart(3, '0')}`,
+      category: 'acil-bolum',
+      triageTone: 'teal',
+      title: '',
+      locationLabel: '',
+      durationLabel: 'Sesli & Görüntülü Anlatım',
+      imageUrl: '/images/acil-giris.webp',
+      imageAlt: 'Bölüm görseli',
+      videoUrl: '',
+      audioUrl: '',
+      summary: '',
+      audioScript: '',
+      steps: [],
+      importantWarning: '',
+      neverDoList: [],
+      videoSlides: [],
+    };
+    setEditingGuide(fresh);
+    setIsNewItem(true);
+    setStepsText('');
+    setNeverText('');
+    setUploadStatus('');
+    setSection('editor');
+  };
+
+  const openEditForm = (item: GuideItem) => {
+    setEditingGuide({ ...item });
+    setIsNewItem(false);
+    setStepsText(item.steps.join('\n'));
+    setNeverText((item.neverDoList || []).join('\n'));
+    setUploadStatus('');
+    setSection('editor');
+  };
+
+  const onSelectVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editingGuide) return;
+    setIsUploading(true);
+    setUploadStatus('Video yükleniyor...');
+    try {
+      const res = await uploadVideoSilently(file, (msg) => setUploadStatus(msg));
+      setEditingGuide((prev) => (prev ? { ...prev, videoUrl: res.url } : prev));
+      setUploadStatus(`Video yüklendi: ${file.name}`);
+    } catch (err) {
+      setUploadStatus(err instanceof Error ? err.message : 'Video yüklenemedi.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const onSelectAudio = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editingGuide) return;
+    setIsUploading(true);
+    setUploadStatus('Ses dosyası yükleniyor...');
+    try {
+      const res = await uploadAudioSilently(file, (msg) => setUploadStatus(msg));
+      setEditingGuide((prev) => (prev ? { ...prev, audioUrl: res.url } : prev));
+      setUploadStatus(`Ses dosyası yüklendi: ${file.name}`);
+    } catch (err) {
+      setUploadStatus(err instanceof Error ? err.message : 'Ses yüklenemedi.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const onSelectImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editingGuide) return;
+    setIsUploading(true);
+    setUploadStatus('Görsel yükleniyor...');
+    try {
+      const res = await uploadImageSilently(file, (msg) => setUploadStatus(msg));
+      setEditingGuide((prev) => (prev ? { ...prev, imageUrl: res.url } : prev));
+      setUploadStatus(`Görsel yüklendi: ${file.name}`);
+    } catch (err) {
+      setUploadStatus(err instanceof Error ? err.message : 'Görsel yüklenemedi.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleSaveContent = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingGuide || isUploading) return;
+
+    const autoSlug =
+      (isNewItem ? editingGuide.title : editingGuide.slug)
+        .toLowerCase()
+        .replace(/ğ/g, 'g')
+        .replace(/ü/g, 'u')
+        .replace(/ş/g, 's')
+        .replace(/ı/g, 'i')
+        .replace(/ö/g, 'o')
+        .replace(/ç/g, 'c')
+        .replace(/[^a-z0-9-]/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-|-$/g, '') || `icerik-${Date.now()}`;
+
+    const parsedSteps = stepsText
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    upsertGuide({
+      ...editingGuide,
+      slug: editingGuide.isMainEntrance ? 'acil-giris' : autoSlug,
+      isMainEntrance: editingGuide.category === 'ana-giris',
+      imageAlt: editingGuide.title,
+      steps: parsedSteps,
+      neverDoList: neverText
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      videoSlides:
+        editingGuide.videoSlides.length > 0
+          ? editingGuide.videoSlides
+          : [
+              {
+                timeLabel: editingGuide.locationLabel || 'Rehber',
+                heading: editingGuide.title,
+                subtitle: editingGuide.summary,
+                imageUrl: editingGuide.imageUrl,
+              },
+            ],
+    });
+
+    setEditingGuide(null);
+    setSection('list');
+    showToast(isNewItem ? 'Yeni içerik eklendi ve QR kodu oluşturuldu.' : 'İçerik güncellendi.');
+  };
+
+  const confirmDelete = () => {
+    if (!guideToDelete) return;
+    deleteGuide(guideToDelete.id);
+    setGuideToDelete(null);
+    showToast('İçerik silindi.');
+  };
+
+  const handlePublishAlert = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!alertTitle.trim() || !alertMessage.trim()) return;
+    addAlert({
+      title: alertTitle,
+      message: alertMessage,
+      severity: alertSeverity,
+      targetSlug: alertTarget,
+      active: true,
+    });
+    setAlertTitle('');
+    setAlertMessage('');
+    showToast('Önemli uyarı yayınlandı.');
+  };
+
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-[#0B192C] flex items-center justify-center text-slate-300 text-sm font-medium">
+        Güvenli oturum doğrulanıyor...
+      </div>
+    );
+  }
+
+  /* 1. ENTERPRISE CORPORATE LOGIN SCREEN */
+  if (!adminUser) {
+    return (
+      <div className="min-h-screen bg-[#F6F8FA] grid grid-cols-1 lg:grid-cols-12">
+        {/* Left Institutional Security & Hospital Visual Panel */}
+        <div className="hidden lg:flex lg:col-span-6 relative bg-[#0B192C] text-white p-12 flex-col justify-between overflow-hidden">
+          <img
+            src="/images/acil-giris.webp"
+            alt=""
+            width={960}
+            height={540}
+            className="absolute inset-0 w-full h-full object-cover opacity-22 mix-blend-luminosity"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-br from-[#0B192C] via-[#0B192C]/92 to-[#0D6E6E]/50"
+          />
+
+          <div className="relative z-10">
+            <AciloraLogo variant="inverse" size="md" showTagline />
+          </div>
+
+          <div className="relative z-10 max-w-lg space-y-5">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3.5 py-1 text-xs font-semibold text-[#5EEAD4]">
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              KURUMSAL SAĞLIK YÖNETİM PORTALI
+            </span>
+            <h2 className="font-display text-3xl xl:text-4xl font-extrabold leading-tight">
+              Acil Servis Bilgilendirme, Sesli Rehber ve Uyarı Yönetim Merkezi
+            </h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Hastane acil servis giriş, triyaj, müşahede ve ilk yardım noktalarındaki karekod
+              içeriklerini, videoları ve anlık hasta duyurularını tek merkezden güvenli biçimde
+              yönetin.
+            </p>
+          </div>
+
+          <div className="relative z-10 flex items-center justify-between border-t border-white/10 pt-6 text-xs text-slate-400">
+            <span>Yalnızca Yetkili Sağlık Kurumu Personeli</span>
+            <span>Şifreli Oturum Koruması</span>
+          </div>
+        </div>
+
+        {/* Right Clean Authentication Form */}
+        <div className="lg:col-span-6 flex items-center justify-center p-6 sm:p-12 bg-white">
+          <div className="w-full max-w-md space-y-8">
+            <div className="space-y-3">
+              <div className="lg:hidden pb-2">
+                <AciloraLogo variant="primary" size="md" />
+              </div>
+              <div className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+                <Lock className="w-3.5 h-3.5 text-[#0D6E6E]" aria-hidden="true" />
+                Yetkili Personel Oturumu
+              </div>
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B192C]">
+                Yönetim Paneline Giriş
+              </h1>
+              <p className="text-sm text-slate-600">
+                Devam etmek için kurumsal e-posta adresinizi ve parolanızı giriniz.
+              </p>
+            </div>
+
+            <form ref={loginFormRef} onSubmit={handleLogin} className="space-y-5">
+              {/* Corporate Email */}
+              <div className="acilora-field space-y-1.5">
+                <label htmlFor="corp-email" className="block text-xs font-bold text-[#0B192C]">
+                  Kurumsal E-Posta Adresi
+                </label>
+                <span id="email-hint" className="block text-xs text-slate-500">
+                  Kurum tarafından tanımlanan yönetici e-posta adresi
+                </span>
+                <div className="relative">
+                  <Mail
+                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="corp-email"
+                    name="email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    aria-describedby="email-hint"
+                    data-error="email-error"
+                    placeholder="ad.soyad@hastane.com"
+                    className="w-full h-12 rounded-xl border border-slate-300 bg-[#F6F8FA] focus:bg-white pl-10 pr-4 text-sm text-[#0B192C] outline-none focus:border-[#0D6E6E] transition-colors"
+                  />
+                </div>
+                <div id="email-error" className="field-error-msg text-xs text-[#B91C1C] font-semibold pt-1">
+                  Lütfen geçerli bir kurumsal e-posta adresi giriniz.
+                </div>
+              </div>
+
+              {/* Password with Visibility Toggle */}
+              <div className="acilora-field space-y-1.5">
+                <label htmlFor="corp-password" className="block text-xs font-bold text-[#0B192C]">
+                  Parola
+                </label>
+                <div className="relative">
+                  <KeyRound
+                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="corp-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="current-password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    data-error="pwd-error"
+                    placeholder="••••••••••••"
+                    className="w-full h-12 rounded-xl border border-slate-300 bg-[#F6F8FA] focus:bg-white pl-10 pr-11 text-sm text-[#0B192C] outline-none focus:border-[#0D6E6E] transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    aria-label={showPassword ? 'Parolayı gizle' : 'Parolayı göster'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-200/70 cursor-pointer"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+                <div id="pwd-error" className="field-error-msg text-xs text-[#B91C1C] font-semibold pt-1">
+                  Parolanız en az 8 karakter olmalıdır.
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs">
+                <label className="inline-flex items-center gap-2 text-slate-700 font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-4 h-4 rounded accent-[#0D6E6E]"
+                  />
+                  Bu iş istasyonunda oturumu açık tut
+                </label>
+              </div>
+
+              {authError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-[#B91C1C] flex items-center gap-2"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{authError}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loginBusy}
+                className="w-full h-12 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] disabled:opacity-60 px-6 text-sm font-bold text-white shadow-xs transition-colors cursor-pointer"
+              >
+                {loginBusy ? 'Doğrulanıyor...' : 'Güvenli Giriş Yap'}
+              </button>
+            </form>
+
+            <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 leading-relaxed">
+              Yetki tanımlama veya parola sıfırlama işlemleri için hastane bilgi işlem (BİM / IT)
+              biriminizle iletişime geçiniz.
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* 2. FULL LEFT-SIDEBAR CMS DASHBOARD */
+  return (
+    <div className="min-h-screen bg-slate-100 text-[#0B192C] flex flex-col lg:flex-row">
+      {/* Left Sidebar */}
+      <aside className="w-full lg:w-64 bg-[#0B192C] text-white shrink-0 flex flex-col justify-between">
+        <div className="p-5 space-y-6">
+          <div className="border-b border-white/10 pb-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <AciloraLogo variant="inverse" size="sm" />
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/10 text-[#5EEAD4]">
+                YÖNETİM
+              </span>
+            </div>
+            <div className="rounded-xl bg-white/6 px-3 py-2.5 text-xs">
+              <div className="font-bold text-white truncate">{adminUser.name}</div>
+              <div className="text-slate-400 truncate mt-0.5">{adminUser.email}</div>
+            </div>
+          </div>
+
+          <nav aria-label="Yönetim Menüsü" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSection('list')}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
+                section === 'list'
+                  ? 'bg-[#0D6E6E] text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              )}
+            >
+              <FolderKanban className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">İçerikler ({guides.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
+                section === 'editor' && isNewItem
+                  ? 'bg-[#0D6E6E] text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              )}
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">Yeni İçerik Ekle</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSection('alerts')}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
+                section === 'alerts'
+                  ? 'bg-[#B91C1C] text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              )}
+            >
+              <BellRing className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                Önemli Uyarılar ({alerts.filter((a) => a.active).length})
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSection('qrcodes')}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
+                section === 'qrcodes'
+                  ? 'bg-[#0D6E6E] text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              )}
+            >
+              <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">QR Kod Çıktıları</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPwdMessage(null);
+                setSection('security');
+              }}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
+                section === 'security'
+                  ? 'bg-[#0D6E6E] text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              )}
+            >
+              <KeyRound className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">Hesap &amp; Parola</span>
+            </button>
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-white/10 flex lg:flex-col gap-2">
+          <Link
+            to="/"
+            target="_blank"
+            rel="noreferrer"
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 px-3.5 py-2.5 text-xs font-semibold text-slate-200 hover:bg-white/10"
+          >
+            Hasta Ekranını Gör <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 px-3.5 py-2.5 text-xs font-semibold text-white cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            Güvenli Çıkış
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+        {toastMsg && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-bold text-[#065F46] flex items-center gap-2 shadow-2xs"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            {toastMsg}
+          </div>
+        )}
+
+        {/* VIEW 1: CONTENT MANAGEMENT LIST */}
+        {section === 'list' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                  Bölüm İçerikleri, Videolar ve Sesli Anlatımlar
+                </h1>
+                <p className="text-sm text-slate-600 mt-0.5">
+                  Tüm acil servis bölümlerini ve ilk yardım konularını buradan ekleyebilir, düzenleyebilir veya silebilirsiniz.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openCreateForm}
+                className="h-11 inline-flex items-center gap-2 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] px-5 text-sm font-bold text-white shadow-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Yeni İçerik Ekle
+              </button>
+            </div>
+
+            {/* Search & Category Filter Bar */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="relative flex-1">
+                <Search
+                  className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Başlık veya bölüm ara..."
+                  aria-label="İçerik ara"
+                  className="w-full h-10 rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm outline-none focus:border-[#0D6E6E] focus:bg-white"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { key: 'all', label: 'Tümü' },
+                  { key: 'ana-giris', label: 'Ana Giriş' },
+                  { key: 'acil-bolum', label: 'Acil Bölümleri' },
+                  { key: 'ilk-yardim', label: 'İlk Yardım' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setCategoryFilter(f.key as 'all' | GuideCategory)}
+                    className={cn(
+                      'h-10 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer',
+                      categoryFilter === f.key
+                        ? 'bg-[#0B192C] text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    )}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredGuides.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center space-y-3">
+                <p className="text-base font-bold text-[#0B192C]">
+                  Kayıtlı içerik bulunamadı.
+                </p>
+                <p className="text-sm text-slate-500">
+                  Yeni bir acil servis bölümü veya ilk yardım videosu eklemek için aşağıdaki butonu kullanın.
+                </p>
+                <button
+                  type="button"
+                  onClick={openCreateForm}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#0D6E6E] px-5 py-2.5 text-sm font-bold text-white cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  İlk İçeriği Ekle
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden divide-y divide-slate-200">
+                {filteredGuides.map((g) => (
+                  <div
+                    key={g.id}
+                    className="p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors"
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <img
+                        src={g.imageUrl}
+                        alt=""
+                        width={80}
+                        height={52}
+                        className="w-20 h-[52px] rounded-lg object-cover bg-slate-200 shrink-0 hidden sm:block"
+                      />
+                      <QrPreviewBox slug={g.slug} size={52} />
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={cn(
+                              'rounded-md px-2 py-0.5 text-[11px] font-bold',
+                              g.category === 'ilk-yardim'
+                                ? 'bg-red-50 text-[#B91C1C]'
+                                : g.category === 'ana-giris'
+                                ? 'bg-teal-50 text-[#0D6E6E]'
+                                : 'bg-slate-100 text-slate-700'
+                            )}
+                          >
+                            {CATEGORY_LABELS[g.category]}
+                          </span>
+                          {g.videoUrl && (
+                            <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
+                              Video Yüklü
+                            </span>
+                          )}
+                          {g.audioUrl && (
+                            <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700">
+                              Ses Kaydı Yüklü
+                            </span>
+                          )}
+                        </div>
+                        <h2 className="font-display text-base font-bold text-[#0B192C] truncate">
+                          {g.title}
+                        </h2>
+                        <p className="text-xs text-slate-500 truncate">{g.locationLabel}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setQrModalGuide(g)}
+                        className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 text-xs font-bold text-[#0B192C] cursor-pointer"
+                      >
+                        <QrCode className="w-3.5 h-3.5 text-[#0D6E6E]" aria-hidden="true" />
+                        QR Kod
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(g)}
+                        className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0D6E6E] hover:bg-[#0F8A8A] px-3.5 text-xs font-bold text-white cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Düzenle
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setGuideToDelete(g)}
+                        className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 px-3 text-xs font-bold text-[#B91C1C] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Sil
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* VIEW 2: ADD / EDIT CONTENT FORM */}
+        {section === 'editor' && editingGuide && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingGuide(null);
+                  setSection('list');
+                }}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-[#0B192C] hover:bg-slate-50 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                İçerik Listesine Dön
+              </button>
+              <span className="text-xs font-semibold text-slate-500">
+                {isNewItem ? 'Yeni Kayıt Oluşturuluyor' : 'Mevcut Kayıt Düzenleniyor'}
+              </span>
+            </div>
+
+            <form
+              onSubmit={handleSaveContent}
+              className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-xs"
+            >
+              <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] border-b border-slate-100 pb-4">
+                {isNewItem ? 'Yeni Bölüm / İlk Yardım İçeriği Ekle' : `İçeriği Düzenle: ${editingGuide.title}`}
+              </h1>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="f-title" className="block text-xs font-bold text-[#0B192C]">
+                    Konu / Bölüm Başlığı *
+                  </label>
+                  <input
+                    id="f-title"
+                    type="text"
+                    required
+                    placeholder="Örn: Röntgen ve Tomografi Bölümü"
+                    value={editingGuide.title}
+                    onChange={(e) =>
+                      setEditingGuide({ ...editingGuide, title: e.target.value })
+                    }
+                    className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="f-loc" className="block text-xs font-bold text-[#0B192C]">
+                    Bulunduğu Yer / Koridor *
+                  </label>
+                  <input
+                    id="f-loc"
+                    type="text"
+                    required
+                    placeholder="Örn: Zemin Kat • Mavi Çizgi Sonu"
+                    value={editingGuide.locationLabel}
+                    onChange={(e) =>
+                      setEditingGuide({ ...editingGuide, locationLabel: e.target.value })
+                    }
+                    className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="f-cat" className="block text-xs font-bold text-[#0B192C]">
+                    Bölüm Türü
+                  </label>
+                  <select
+                    id="f-cat"
+                    value={editingGuide.category}
+                    onChange={(e) =>
+                      setEditingGuide({
+                        ...editingGuide,
+                        category: e.target.value as GuideCategory,
+                      })
+                    }
+                    className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                  >
+                    <option value="acil-bolum">Acil Servis Bölümü / Koridoru</option>
+                    <option value="ilk-yardim">İlk ve Acil Yardım Konusu</option>
+                    <option value="ana-giris">Acil Giriş Ana Rehberi (Tüm Süreç)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="f-tone" className="block text-xs font-bold text-[#0B192C]">
+                    Alan Renk Kodu
+                  </label>
+                  <select
+                    id="f-tone"
+                    value={editingGuide.triageTone}
+                    onChange={(e) =>
+                      setEditingGuide({
+                        ...editingGuide,
+                        triageTone: e.target.value as TriageTone,
+                      })
+                    }
+                    className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                  >
+                    <option value="teal">Standart Bölüm / Triyaj</option>
+                    <option value="red">Kırmızı Alan / Hayati Öncelik</option>
+                    <option value="amber">Sarı Alan / Müşahede</option>
+                    <option value="green">Yeşil Alan / Poliklinik</option>
+                    <option value="overview">Ana Giriş</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 space-y-4">
+                <h2 className="font-display text-sm font-bold text-[#0B192C]">
+                  Video, Ses Kaydı ve Görsel Yükleme
+                </h2>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                    <label
+                      htmlFor="up-vid"
+                      className="flex items-center gap-1.5 text-xs font-bold text-[#0B192C]"
+                    >
+                      <FileVideo className="w-4 h-4 text-[#0D6E6E]" aria-hidden="true" />
+                      Video Dosyası Seç
+                    </label>
+                    <input
+                      id="up-vid"
+                      type="file"
+                      accept="video/*"
+                      onChange={onSelectVideo}
+                      className="block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-[#0D6E6E] file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white cursor-pointer"
+                    />
+                    {editingGuide.videoUrl && (
+                      <div className="flex items-center justify-between text-xs text-[#065F46] font-semibold pt-1">
+                        <span>✓ Video eklendi</span>
+                        <button
+                          type="button"
+                          onClick={() => setEditingGuide({ ...editingGuide, videoUrl: '' })}
+                          className="text-[#B91C1C] hover:underline cursor-pointer"
+                        >
+                          Kaldır
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                    <label
+                      htmlFor="up-aud"
+                      className="flex items-center gap-1.5 text-xs font-bold text-[#0B192C]"
+                    >
+                      <FileAudio className="w-4 h-4 text-[#0D6E6E]" aria-hidden="true" />
+                      Ses Kaydı Seç (İsteğe Bağlı)
+                    </label>
+                    <input
+                      id="up-aud"
+                      type="file"
+                      accept="audio/*"
+                      onChange={onSelectAudio}
+                      className="block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-[#0B192C] file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white cursor-pointer"
+                    />
+                    <p className="text-[11px] text-slate-500">
+                      Ses dosyası yüklemezseniz aşağıdaki metin otomatik sesli okunur.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                    <label
+                      htmlFor="up-img"
+                      className="flex items-center gap-1.5 text-xs font-bold text-[#0B192C]"
+                    >
+                      <ImageIcon className="w-4 h-4 text-[#0D6E6E]" aria-hidden="true" />
+                      Kapak Fotoğrafı Seç
+                    </label>
+                    <input
+                      id="up-img"
+                      type="file"
+                      accept="image/*"
+                      onChange={onSelectImage}
+                      className="block w-full text-xs text-slate-600 file:mr-2 file:rounded-lg file:border-0 file:bg-slate-200 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-[#0B192C] cursor-pointer"
+                    />
+                    <select
+                      aria-label="Hazır hastane görseli seç"
+                      value={
+                        STOCK_HOSPITAL_IMAGES.some((s) => s.url === editingGuide.imageUrl)
+                          ? editingGuide.imageUrl
+                          : ''
+                      }
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setEditingGuide({ ...editingGuide, imageUrl: e.target.value });
+                        }
+                      }}
+                      className="w-full h-8 rounded-lg border border-slate-200 px-2 text-xs bg-white"
+                    >
+                      <option value="">Veya hazır görsel seçin...</option>
+                      {STOCK_HOSPITAL_IMAGES.map((img) => (
+                        <option key={img.url} value={img.url}>
+                          {img.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {uploadStatus && (
+                  <p className="text-xs font-bold text-[#0D6E6E]">{uploadStatus}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="f-sum" className="block text-xs font-bold text-[#0B192C]">
+                  Kısa Açıklama *
+                </label>
+                <textarea
+                  id="f-sum"
+                  rows={2}
+                  required
+                  placeholder="Hastanın ekranda ilk göreceği kısa özet açıklama..."
+                  value={editingGuide.summary}
+                  onChange={(e) =>
+                    setEditingGuide({ ...editingGuide, summary: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-300 p-3.5 text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="f-script" className="block text-xs font-bold text-[#0B192C]">
+                  Sesli Okunacak Anlatım Metni *
+                </label>
+                <textarea
+                  id="f-script"
+                  rows={4}
+                  required
+                  placeholder="Görme engelli hastalar ve sesli dinleme butonu için okunacak detaylı anlatım..."
+                  value={editingGuide.audioScript}
+                  onChange={(e) =>
+                    setEditingGuide({ ...editingGuide, audioScript: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-300 p-3.5 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="f-steps" className="block text-xs font-bold text-[#0B192C]">
+                    Adım Adım Yapılacaklar (Her satıra 1 madde yazın) *
+                  </label>
+                  <textarea
+                    id="f-steps"
+                    rows={4}
+                    required
+                    placeholder={'Kimliğinizi hazırlayınız.\nSıra ekranını takip ediniz.'}
+                    value={stepsText}
+                    onChange={(e) => setStepsText(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 p-3.5 text-sm"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="f-never" className="block text-xs font-bold text-[#B91C1C]">
+                    Önemli Uyarı / Yapılmaması Gerekenler (İsteğe bağlı)
+                  </label>
+                  <textarea
+                    id="f-never"
+                    rows={4}
+                    placeholder="Örn: Doktor onayı olmadan su içmeyiniz."
+                    value={neverText}
+                    onChange={(e) => setNeverText(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 p-3.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingGuide(null);
+                    setSection('list');
+                  }}
+                  className="h-11 rounded-xl border border-slate-300 px-5 text-sm font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  İptal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUploading}
+                  className="h-11 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] disabled:opacity-50 px-6 text-sm font-bold text-white cursor-pointer"
+                >
+                  {isUploading ? 'Dosya Yükleniyor...' : 'Kaydet ve Yayınla'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* VIEW 3: URGENT HOSPITAL ANNOUNCEMENTS */}
+        {section === 'alerts' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                Önemli Acil Uyarılar ve Duyurular
+              </h1>
+              <p className="text-sm text-slate-600 mt-0.5">
+                Hastaların QR okuttuğunda ekranın en üstünde göreceği ve sesli dinleyeceği önemli uyarıları buradan yönetin.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <form
+                ref={alertFormRef}
+                onSubmit={handlePublishAlert}
+                className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-6 space-y-4"
+              >
+                <h2 className="font-display text-lg font-bold text-[#0B192C]">
+                  Yeni Uyarı Ekle
+                </h2>
+
+                <div className="acilora-field space-y-1">
+                  <label htmlFor="al-title" className="block text-xs font-bold text-[#0B192C]">
+                    Uyarı Başlığı
+                  </label>
+                  <span id="al-title-hint" className="block text-xs text-slate-500">
+                    Örn: ÖNEMLİ DUYURU veya YOĞUNLUK BİLGİSİ
+                  </span>
+                  <input
+                    id="al-title"
+                    type="text"
+                    required
+                    minLength={3}
+                    value={alertTitle}
+                    onChange={(e) => setAlertTitle(e.target.value)}
+                    aria-describedby="al-title-hint"
+                    data-error="al-title-err"
+                    placeholder="Örn: KIRMIZI ALAN ÖNCELİK UYARISI"
+                    className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                  />
+                  <div id="al-title-err" className="field-error-msg text-xs text-[#B91C1C] pt-1">
+                    Lütfen uyarı başlığını yazınız.
+                  </div>
+                </div>
+
+                <div className="acilora-field space-y-1">
+                  <label htmlFor="al-msg" className="block text-xs font-bold text-[#0B192C]">
+                    Uyarı Mesajı
+                  </label>
+                  <span id="al-msg-hint" className="block text-xs text-slate-500">
+                    Hastalara gösterilecek açık ve net mesaj
+                  </span>
+                  <textarea
+                    id="al-msg"
+                    rows={3}
+                    required
+                    minLength={8}
+                    value={alertMessage}
+                    onChange={(e) => setAlertMessage(e.target.value)}
+                    aria-describedby="al-msg-hint"
+                    data-error="al-msg-err"
+                    placeholder="Uyarı metnini yazınız..."
+                    className="w-full rounded-xl border border-slate-300 p-3.5 text-sm"
+                  />
+                  <div id="al-msg-err" className="field-error-msg text-xs text-[#B91C1C] pt-1">
+                    Lütfen uyarı mesajını yazınız.
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="al-sev" className="block text-xs font-bold text-[#0B192C]">
+                      Uyarı Türü
+                    </label>
+                    <select
+                      id="al-sev"
+                      value={alertSeverity}
+                      onChange={(e) =>
+                        setAlertSeverity(e.target.value as 'critical' | 'warning' | 'info')
+                      }
+                      className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                    >
+                      <option value="critical">Acil Kırmızı Uyarı</option>
+                      <option value="warning">Sarı Dikkat Uyarısı</option>
+                      <option value="info">Genel Bilgilendirme</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="al-target" className="block text-xs font-bold text-[#0B192C]">
+                      Nerede Görünsün?
+                    </label>
+                    <select
+                      id="al-target"
+                      value={alertTarget}
+                      onChange={(e) => setAlertTarget(e.target.value)}
+                      className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                    >
+                      <option value="all">Tüm Ekranlarda</option>
+                      {guides.map((g) => (
+                        <option key={g.id} value={g.slug}>
+                          {g.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full h-11 rounded-xl bg-[#B91C1C] hover:bg-red-800 px-5 text-sm font-bold text-white cursor-pointer"
+                >
+                  Uyarıyı Yayınla
+                </button>
+              </form>
+
+              <div className="lg:col-span-7 space-y-3">
+                {alerts.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+                    Henüz eklenmiş bir uyarı bulunmuyor.
+                  </div>
+                ) : (
+                  alerts.map((al) => (
+                    <div
+                      key={al.id}
+                      className={cn(
+                        'rounded-2xl border bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4',
+                        al.active ? 'border-slate-200' : 'border-slate-200 opacity-60'
+                      )}
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <span
+                          className={cn(
+                            'inline-block rounded-md px-2.5 py-0.5 text-xs font-bold text-white',
+                            al.severity === 'critical'
+                              ? 'bg-[#B91C1C]'
+                              : al.severity === 'warning'
+                              ? 'bg-[#92400E]'
+                              : 'bg-[#0B192C]'
+                          )}
+                        >
+                          {al.title}
+                        </span>
+                        <p className="text-sm text-slate-700 leading-relaxed">{al.message}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleAlertActive(al.id)}
+                          className={cn(
+                            'h-9 rounded-lg px-3.5 text-xs font-bold cursor-pointer',
+                            al.active
+                              ? 'bg-emerald-100 text-[#065F46]'
+                              : 'bg-slate-100 text-slate-600'
+                          )}
+                        >
+                          {al.active ? 'Yayında' : 'Durduruldu'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteAlert(al.id)}
+                          className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 px-3 text-xs font-bold text-[#B91C1C] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          Sil
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* VIEW 4: PRINTABLE QR CODES GALLERY */}
+        {section === 'qrcodes' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                  Bölüm ve Video QR Kod Çıktıları
+                </h1>
+                <p className="text-sm text-slate-600 mt-0.5">
+                  İlgili koridor veya bölüm kapısına asmak istediğiniz QR kodu indirebilir veya doğrudan yazdırabilirsiniz.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-11 inline-flex items-center gap-2 rounded-xl bg-[#0B192C] px-5 text-sm font-bold text-white cursor-pointer"
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                Tümünü Yazdır
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {guides.map((g) => (
+                <div
+                  key={g.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col items-center text-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <span className="text-xs font-bold text-[#0D6E6E]">
+                      {g.locationLabel}
+                    </span>
+                    <h2 className="font-display text-base font-extrabold text-[#0B192C]">
+                      {g.title}
+                    </h2>
+                  </div>
+
+                  <QrPreviewBox slug={g.slug} size={148} />
+
+                  <button
+                    type="button"
+                    onClick={() => setQrModalGuide(g)}
+                    className="w-full h-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] text-xs font-bold text-white cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    Büyük Boy İndir / Yazdır
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* VIEW 5: CORPORATE ACCOUNT & PASSWORD SECURITY */}
+        {section === 'security' && (
+          <div className="max-w-xl space-y-5">
+            <div>
+              <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                Yönetici Hesap ve Parola Güvenliği
+              </h1>
+              <p className="text-sm text-slate-600 mt-0.5">
+                Kurumsal giriş e-posta adresinizi ve parolanızı buradan güncelleyebilirsiniz.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleChangePassword}
+              className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 space-y-4"
+            >
+              <div className="space-y-1.5">
+                <label htmlFor="sec-email" className="block text-xs font-bold text-[#0B192C]">
+                  Kurumsal Yönetici E-Posta Adresi
+                </label>
+                <input
+                  id="sec-email"
+                  type="email"
+                  required
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="sec-cur" className="block text-xs font-bold text-[#0B192C]">
+                  Mevcut Parola
+                </label>
+                <input
+                  id="sec-cur"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={currentPwd}
+                  onChange={(e) => setCurrentPwd(e.target.value)}
+                  className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="sec-new" className="block text-xs font-bold text-[#0B192C]">
+                  Yeni Parola (En az 8 karakter)
+                </label>
+                <input
+                  id="sec-new"
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={newPwd}
+                  onChange={(e) => setNewPwd(e.target.value)}
+                  className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+              </div>
+
+              {pwdMessage && (
+                <div
+                  role="alert"
+                  className={cn(
+                    'rounded-xl px-4 py-3 text-xs font-bold',
+                    pwdMessage.ok
+                      ? 'bg-emerald-50 border border-emerald-200 text-[#065F46]'
+                      : 'bg-red-50 border border-red-200 text-[#B91C1C]'
+                  )}
+                >
+                  {pwdMessage.text}
+                </div>
+              )}
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="submit"
+                  className="h-11 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] px-6 text-sm font-bold text-white cursor-pointer"
+                >
+                  Giriş Bilgilerini Güncelle
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </main>
+
+      {/* DELETE CONFIRMATION MODAL */}
+      <AccessibleModalDialog
+        open={Boolean(guideToDelete)}
+        onClose={() => setGuideToDelete(null)}
+        title="İçeriği Silmek İstediğinize Emin Misiniz?"
+        subtitle="Bu işlem seçilen başlığı, açıklamayı ve bağlı QR sayfasını kaldırır."
+        maxWidthClass="max-w-md"
+      >
+        {guideToDelete && (
+          <div className="space-y-5">
+            <div className="rounded-xl bg-red-50 border border-red-200 p-4 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-sm text-red-950">
+                <strong>{guideToDelete.title}</strong> başlıklı içerik kalıcı olarak silinecek.
+              </div>
+            </div>
+            <div className="flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setGuideToDelete(null)}
+                className="h-10 rounded-xl border border-slate-300 px-4 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Vazgeç
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="h-10 rounded-xl bg-[#B91C1C] hover:bg-red-800 px-5 text-xs font-bold text-white cursor-pointer"
+              >
+                Evet, İçeriği Sil
+              </button>
+            </div>
+          </div>
+        )}
+      </AccessibleModalDialog>
+
+      {/* QR DOWNLOAD & PRINT MODAL */}
+      <AccessibleModalDialog
+        open={Boolean(qrModalGuide)}
+        onClose={() => setQrModalGuide(null)}
+        title={qrModalGuide ? qrModalGuide.title : 'QR Kod'}
+        subtitle="Kapı veya koridor panosuna asılmak üzere hazırlanmış QR etiket."
+      >
+        {qrModalGuide && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border-2 border-[#0B192C] bg-white p-6 text-center space-y-3">
+              <div className="text-xs font-bold text-[#0D6E6E]">
+                {qrModalGuide.locationLabel}
+              </div>
+              <div className="font-display text-lg font-extrabold text-[#0B192C]">
+                {qrModalGuide.title}
+              </div>
+              {highResQr && (
+                <img
+                  src={highResQr}
+                  alt={`${qrModalGuide.title} QR kodu`}
+                  width={220}
+                  height={220}
+                  className="mx-auto w-[220px] h-[220px]"
+                />
+              )}
+              <p className="text-xs font-semibold text-slate-600">
+                Telefon kameranızla okutarak sesli ve görüntülü anlatımı dinleyebilirsiniz
+              </p>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="h-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-bold text-[#0B192C] cursor-pointer"
+              >
+                <Printer className="w-4 h-4" aria-hidden="true" />
+                Yazdır
+              </button>
+              {highResQr && (
+                <a
+                  href={highResQr}
+                  download={`${qrModalGuide.slug}-qr.png`}
+                  className="h-10 inline-flex items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 text-xs font-bold text-white"
+                >
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                  QR Kodu İndir (PNG)
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+      </AccessibleModalDialog>
+    </div>
+  );
+};

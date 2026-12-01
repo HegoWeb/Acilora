@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /yonetim-paneli
+Disallow: /admin
+
+Sitemap: https://acilora.com/sitemap.xml

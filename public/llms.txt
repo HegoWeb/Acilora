@@ -1,0 +1,11 @@
+# Acilora — Akıllı Acil Servis ve İlk Yardım Sesli/Görüntülü Rehber Platformu
+
+> Acilora, hastanelerin acil servis girişlerinde, koridorlarında ve triyaj/muayene bölümlerinde konumlandırılan dinamik QR/barkod istasyonları üzerinden hasta ve hasta yakınlarına kurulum gerektirmeden (0.5 sn içinde) sesli anlatım, altyazılı video rehber, ilk yardım adımları ve gerçek zamanlı kritik hastane uyarıları sunan yeni nesil dijital sağlık (HealthTech) platformudur.
+
+## Ana Bölümler ve Rotalar
+- `/`: Acilora genel bakış, 3B mekansal yönlendirme sahnesi, canlı acil servis kat ve QR koridor haritası, yatırımcı/hastane mimari özeti.
+- `/istasyon/acil-giris`: Acil servisin ana girişindeki kapsamlı "Tüm Süreci Anlatan Ana QR Rehberi" (Kayıt, Triyaj, Kırmızı/Sarı/Yeşil Alan, Tahlil ve Taburculuk).
+- `/istasyon/:slug`: Her bir acil servis birimine ve koridoruna özel sesli ve görüntülü QR istasyon ekranı.
+- `/ilk-yardim`: Temel Yaşam Desteği (110 BPM sesli CPR metronomlu), Heimlich manevrası, kanama kontrolü, yanık ve travma ilk yardım rehberleri.
+- `/marka`: Acilora resmi marka kimliği, tescil-güvenli vektörel logo dosyaları, WCAG AAA renk sistemi, tipografi ölçeği ve baskıya hazır fiziksel hastane QR tabelaları.
+- `/admin`: Konuların, başlıkların, ses/video içeriklerinin, QR istasyonlarının ve anlık acil uyarıların yönetildiği hastane yönetim paneli.

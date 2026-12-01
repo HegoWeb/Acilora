@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+:root {
+  --surface-base: #f6f8fa;
+  --surface-elevated: #ffffff;
+  --surface-obsidian: #0b192c;
+  --surface-obsidian-deep: #07111e;
+  --ink-primary: #0b192c;
+  --ink-secondary: #475569;
+  --hairline: #e2e8f0;
+  --brand-teal: #0d6e6e;
+  --brand-teal-hover: #0f8a8a;
+  --brand-teal-soft: #ccfbf1;
+  --triage-red: #dc2626;
+  --triage-amber: #d97706;
+  --triage-green: #059669;
+}
+
+html {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--surface-base);
+  color: var(--ink-primary);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Elderly / High-Legibility Mode (Braille Institute Standard) */
+html[data-legibility="high"] {
+  font-family: 'Atkinson Hyperlegible', 'Inter', system-ui, sans-serif;
+  font-size: 17.5px;
+}
+
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+
+.font-mono-label {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Marquee Animation (MagicUI pattern) */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100% - var(--gap, 1.5rem)));
+  }
+}
+
+.animate-marquee {
+  animation: marquee var(--duration, 36s) linear infinite;
+}
+
+/* Modern Web Guidance: Prevent page scroll under modal dialog without mutating root html/body overflow */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(11, 25, 44, 0.64);
+  backdrop-filter: blur(6px);
+}
+
+/* Modern Web Guidance: Validate input after interaction (:user-invalid / :user-valid + fallback) */
+.acilora-field :is(:user-invalid, .user-invalid-fallback) {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+}
+
+.acilora-field :is(:user-invalid, .user-invalid-fallback) + .field-error-msg {
+  display: flex;
+}
+
+.acilora-field :is(:user-valid, .user-valid-fallback) {
+  border-color: #059669;
+}
+
+.field-error-msg {
+  display: none;
+}
+
+/* Visually hidden utility keeping live regions accessible */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Respect Reduced Motion across View Transitions & Marquees */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .animate-marquee {
+    animation: none !important;
+  }
+}

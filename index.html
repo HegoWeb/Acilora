@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Acilora — Hastane Acil Servis Sesli &amp; Görüntülü QR Rehber Sistemi</title>
+    <meta
+      name="description"
+      content="Acilora; hastane acil servis girişi, koridorları ve bölümlerindeki QR kodlarla hastalara anında sesli anlatım, altyazılı video, ilk yardım ve canlı uyarı sunan dijital rehberdir."
+    />
+    <link rel="canonical" href="https://acilora.com/" />
+    <link rel="icon" type="image/svg+xml" href="/acilora-icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0D6E6E" />
+
+    <!-- OpenGraph & Twitter Social Cards -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="tr_TR" />
+    <meta property="og:site_name" content="Acilora" />
+    <meta property="og:title" content="Acilora — Acil Servis &amp; İlk Yardım Sesli/Görüntülü QR Rehberi" />
+    <meta
+      property="og:description"
+      content="Hastane acil servislerinde barkod/QR okutarak saniyeler içinde sesli yönlendirme, bölüm videoları, ilk yardım adımları ve anlık önemli uyarılara ulaşın."
+    />
+    <meta property="og:url" content="https://acilora.com/" />
+    <meta property="og:image" content="https://acilora.com/og-acilora.svg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Acilora — Acil Servis &amp; İlk Yardım Dijital Rehberi" />
+    <meta
+      name="twitter:description"
+      content="Acil servis girişinden tüm bölümlere sesli anlatım, video rehber ve canlı hastane uyarı altyapısı."
+    />
+    <meta name="twitter:image" content="https://acilora.com/og-acilora.svg" />
+
+    <!-- Google Fonts: Plus Jakarta Sans, Inter, Atkinson Hyperlegible, JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Schema.org JSON-LD Structured Data -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "MedicalOrganization",
+            "@id": "https://acilora.com/#organization",
+            "name": "Acilora Sağlık Teknolojileri",
+            "url": "https://acilora.com/",
+            "logo": "https://acilora.com/acilora-icon.svg",
+            "description": "Hastane acil servislerinde QR/barkod tabanlı sesli ve görüntülü hasta yönlendirme, ilk yardım eğitimi ve anlık kritik uyarı yönetim platformu."
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Acilora",
+            "applicationCategory": "HealthApplication",
+            "operatingSystem": "Web, iOS, Android",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "TRY"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Acilora hastane acil servisinde nasıl çalışır?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Hastanenin acil girişinde, koridorlarında ve triyaj bölümlerinde yer alan Acilora QR kodlarını telefon kameranızla okuttuğunuzda uygulama indirmeden 0.5 saniyede o bölümde yapmanız gerekenleri sesli ve görüntülü olarak dinleyebilirsiniz."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Hastane yönetimi içerikleri ve acil uyarıları değiştirebilir mi?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Evet. Acilora Admin Paneli üzerinden duvardaki QR baskıları değiştirmeden bölüm başlıkları, videolar, sesli anlatım metinleri, ilk yardım konuları ve tüm ekranlarda anında beliren kritik uyarılar canlı olarak güncellenir."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-[#F6F8FA] text-[#0B192C] antialiased selection:bg-[#0D6E6E] selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
