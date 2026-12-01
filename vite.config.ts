@@ -1,8 +1,11 @@
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { createAciloraCdnMiddleware } from './server/cdnMiddleware.mjs';
+
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
@@ -14,7 +17,7 @@ const securityHeaders = {
 };
 
 function aciloraCdnVitePlugin() {
-  const middleware = createAciloraCdnMiddleware(import.meta.dirname);
+  const middleware = createAciloraCdnMiddleware(rootDir);
   return {
     name: 'acilora-cdn-webp-gateway',
     configureServer(server: { middlewares: { use: (fn: unknown) => void } }) {
@@ -30,7 +33,7 @@ export default defineConfig({
   plugins: [aciloraCdnVitePlugin(), react(), tailwindcss()],
   resolve: {
     alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
+      '@': path.resolve(rootDir, './src'),
     },
   },
   server: {

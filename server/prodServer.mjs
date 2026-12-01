@@ -1,12 +1,31 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createAciloraCdnMiddleware } from './cdnMiddleware.mjs';
 
-const projectRoot = path.resolve(import.meta.dirname, '..');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(__dirname, '..');
 const distDir = path.join(projectRoot, 'dist');
 const cdnMiddleware = createAciloraCdnMiddleware(projectRoot);
-const PORT = Number(process.env.PORT) || 4173;
+
+function resolvePort() {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if ((args[i] === '-p' || args[i] === '--port') && args[i + 1]) {
+      const parsed = Number(args[i + 1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    if (args[i].startsWith('--port=')) {
+      const parsed = Number(args[i].split('=')[1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return Number(process.env.PORT) || 4173;
+}
+
+const PORT = resolvePort();
+const HOST = process.env.HOST || '127.0.0.1';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -37,7 +56,12 @@ const server = http.createServer((req, res) => {
     const cleanRel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, '');
     const candidate = path.resolve(distDir, cleanRel);
 
-    if (cleanRel && candidate.startsWith(distDir) && fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+    if (
+      cleanRel &&
+      candidate.startsWith(distDir) &&
+      fs.existsSync(candidate) &&
+      fs.statSync(candidate).isFile()
+    ) {
       const ext = path.extname(candidate).toLowerCase();
       res.statusCode = 200;
       res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
@@ -61,6 +85,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Acilora CDN & Web Server aktif: http://127.0.0.1:${PORT}/`);
+server.listen(PORT, HOST, () => {
+  console.log(`Acilora Server aktif: http://${HOST}:${PORT}/`);
 });
