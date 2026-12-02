@@ -66,9 +66,10 @@ const STOCK_HOSPITAL_IMAGES = [
 ];
 
 const CATEGORY_LABELS: Record<GuideCategory, string> = {
-  'ana-giris': 'Acil Ana Giriş',
-  'acil-bolum': 'Acil Servis Bölümü',
-  'ilk-yardim': 'İlk ve Acil Yardım',
+  'acil-surec': 'Acil Servis Süreci',
+  'acil-durumlar': 'Acil Durumlar & İlk Yardım',
+  'sik-sikayetler': 'Sık Görülen Şikayetler',
+  'gunluk-saglik': 'Sindirim, Sıvı & Ağrı',
 };
 
 const QrPreviewBox: React.FC<{ slug: string; size?: number }> = ({ slug, size = 56 }) => {
@@ -299,13 +300,14 @@ export const AdminPanelPage: React.FC = () => {
     const fresh: GuideItem = {
       id: `g-${Date.now()}`,
       slug: `bolum-${Date.now().toString().slice(-5)}`,
+      shortLabel: '',
       qrCodeLabel: `QR-${String(num).padStart(3, '0')}`,
-      category: 'acil-bolum',
+      category: 'acil-surec',
       triageTone: 'teal',
       title: '',
       locationLabel: '',
-      durationLabel: 'Sesli & Görüntülü Anlatım',
-      imageUrl: '/images/acil-giris.webp',
+      durationLabel: '01:00',
+      imageUrl: '/images/posters/triyaj-renkli-alanlar.webp',
       imageAlt: 'Bölüm görseli',
       videoUrl: '',
       audioUrl: '',
@@ -406,8 +408,8 @@ export const AdminPanelPage: React.FC = () => {
 
     upsertGuide({
       ...editingGuide,
-      slug: editingGuide.isMainEntrance ? 'acil-giris' : autoSlug,
-      isMainEntrance: editingGuide.category === 'ana-giris',
+      slug: autoSlug,
+      shortLabel: editingGuide.shortLabel?.trim() || editingGuide.title,
       imageAlt: editingGuide.title,
       steps: parsedSteps,
       neverDoList: neverText
@@ -810,9 +812,10 @@ export const AdminPanelPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { key: 'all', label: 'Tümü' },
-                  { key: 'ana-giris', label: 'Ana Giriş' },
-                  { key: 'acil-bolum', label: 'Acil Bölümleri' },
-                  { key: 'ilk-yardim', label: 'İlk Yardım' },
+                  { key: 'acil-surec', label: 'Acil Süreci' },
+                  { key: 'acil-durumlar', label: 'Acil & İlk Yardım' },
+                  { key: 'sik-sikayetler', label: 'Sık Şikayetler' },
+                  { key: 'gunluk-saglik', label: 'Sindirim & Sıvı' },
                 ].map((f) => (
                   <button
                     key={f.key}
@@ -869,9 +872,9 @@ export const AdminPanelPage: React.FC = () => {
                           <span
                             className={cn(
                               'rounded-md px-2 py-0.5 text-[11px] font-bold',
-                              g.category === 'ilk-yardim'
+                              g.category === 'acil-durumlar'
                                 ? 'bg-red-50 text-[#B91C1C]'
-                                : g.category === 'ana-giris'
+                                : g.category === 'acil-surec'
                                 ? 'bg-teal-50 text-[#0D6E6E]'
                                 : 'bg-slate-100 text-slate-700'
                             )}
@@ -962,16 +965,16 @@ export const AdminPanelPage: React.FC = () => {
                 {isNewItem ? 'Yeni Bölüm / İlk Yardım İçeriği Ekle' : `İçeriği Düzenle: ${editingGuide.title}`}
               </h1>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="space-y-1.5 sm:col-span-2">
                   <label htmlFor="f-title" className="block text-xs font-bold text-[#0B192C]">
-                    Konu / Bölüm Başlığı *
+                    Video / Konu Tam Başlığı *
                   </label>
                   <input
                     id="f-title"
                     type="text"
                     required
-                    placeholder="Örn: Röntgen ve Tomografi Bölümü"
+                    placeholder="Örn: Kalp Krizi Belirtileri ve Acil Müdahale"
                     value={editingGuide.title}
                     onChange={(e) =>
                       setEditingGuide({ ...editingGuide, title: e.target.value })
@@ -981,21 +984,38 @@ export const AdminPanelPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="f-loc" className="block text-xs font-bold text-[#0B192C]">
-                    Bulunduğu Yer / Koridor *
+                  <label htmlFor="f-short" className="block text-xs font-bold text-[#0B192C]">
+                    Kısa Buton İsmi *
                   </label>
                   <input
-                    id="f-loc"
+                    id="f-short"
                     type="text"
                     required
-                    placeholder="Örn: Zemin Kat • Mavi Çizgi Sonu"
-                    value={editingGuide.locationLabel}
+                    placeholder="Örn: Kalp Krizi"
+                    value={editingGuide.shortLabel || ''}
                     onChange={(e) =>
-                      setEditingGuide({ ...editingGuide, locationLabel: e.target.value })
+                      setEditingGuide({ ...editingGuide, shortLabel: e.target.value })
                     }
                     className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="f-loc" className="block text-xs font-bold text-[#0B192C]">
+                  Bölüm / Alt Açıklama Etiketi *
+                </label>
+                <input
+                  id="f-loc"
+                  type="text"
+                  required
+                  placeholder="Örn: Kırmızı Alan • Kritik Acil"
+                  value={editingGuide.locationLabel}
+                  onChange={(e) =>
+                    setEditingGuide({ ...editingGuide, locationLabel: e.target.value })
+                  }
+                  className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1014,9 +1034,10 @@ export const AdminPanelPage: React.FC = () => {
                     }
                     className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white"
                   >
-                    <option value="acil-bolum">Acil Servis Bölümü / Koridoru</option>
-                    <option value="ilk-yardim">İlk ve Acil Yardım Konusu</option>
-                    <option value="ana-giris">Acil Giriş Ana Rehberi (Tüm Süreç)</option>
+                    <option value="acil-surec">Acil Servis Süreci ve Güvenlik</option>
+                    <option value="acil-durumlar">Acil Durumlar ve İlk Yardım</option>
+                    <option value="sik-sikayetler">Sık Görülen Şikayetler</option>
+                    <option value="gunluk-saglik">Sindirim, Sıvı ve Ağrı</option>
                   </select>
                 </div>
 

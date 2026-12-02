@@ -5,9 +5,9 @@ import {
   Mic,
   Pause,
   Play,
+  RotateCcw,
   Volume2,
   VolumeX,
-  Wind,
 } from 'lucide-react';
 import { useAcilora, type VideoCaptionSlide } from '@/store/aciloraStore';
 import { loadMediaObjectUrl } from '@/lib/mediaStorage';
@@ -35,8 +35,9 @@ interface VoiceAndVideoGuideProps {
 }
 
 function formatSec(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
+  const safe = Number.isFinite(sec) && sec > 0 ? sec : 0;
+  const m = Math.floor(safe / 60);
+  const s = Math.floor(safe % 60);
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
@@ -49,38 +50,34 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   blindDirection,
   audioScript,
   urgentPrefixText,
-  videoSlides,
   hasCprMetronome,
-  hasBreathingPacer,
 }) => {
   const location = useLocation();
   const { blindAssistMode, enableBlindAssistMode } = useAcilora();
 
   const [resolvedPoster, setResolvedPoster] = useState<string>(
-    imageUrl.startsWith('idb://') ? '/images/acil-giris.webp' : imageUrl
+    imageUrl.startsWith('idb://') ? '/images/posters/triyaj-renkli-alanlar.webp' : imageUrl
   );
-  const [resolvedVideo, setResolvedVideo] = useState<string>('');
-  const [resolvedAudio, setResolvedAudio] = useState<string>('');
+  const [resolvedVideo, setResolvedVideo] = useState<string>(
+    videoUrl && !videoUrl.startsWith('idb://') ? videoUrl : ''
+  );
+  const [resolvedAudio, setResolvedAudio] = useState<string>(
+    audioUrl && !audioUrl.startsWith('idb://') ? audioUrl : ''
+  );
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [speechRate, setSpeechRate] = useState<0.85 | 1>(1);
-  const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(55);
 
   const [listeningCommand, setListeningCommand] = useState(false);
   const [awaitingFirstTouchForNfc, setAwaitingFirstTouchForNfc] = useState(false);
 
-  // Interactive visual pacer state (Breathing 4s/8s countdown or 110 BPM CPR)
-  const [breathCountdown, setBreathCountdown] = useState<{ count: number; phase: 'in' | 'out' } | null>(
-    hasBreathingPacer ? { count: 4, phase: 'in' } : null
-  );
   const [cprActive, setCprActive] = useState(false);
   const [cprPulse, setCprPulse] = useState(false);
 
-  const audioElRef = useRef<HTMLAudioElement | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
-  const sentenceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const clockTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
   const cprTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cprAudioCtxRef = useRef<AudioContext | null>(null);
   const stopVoiceCommandRef = useRef<(() => void) | null>(null);
@@ -117,44 +114,22 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
 
   const fullSpokenText = useMemo(() => {
     const parts: string[] = [];
-    if (urgentPrefixText) {
-      parts.push(`Önemli Uyarı: ${urgentPrefixText}.`);
-    }
+    if (urgentPrefixText) parts.push(`Önemli Uyarı: ${urgentPrefixText}.`);
     parts.push(`${title}.`);
-    if (blindDirection) {
-      parts.push(blindDirection);
-    }
+    if (blindDirection) parts.push(blindDirection);
     parts.push(audioScript);
     return parts.join(' ');
   }, [urgentPrefixText, title, blindDirection, audioScript]);
-
-  const sentences = useMemo(() => {
-    const split = audioScript
-      .split(/(?<=[.!?])\s+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return split.length > 0 ? split : [title];
-  }, [audioScript, title]);
-
-  const totalSec = Math.max(20, sentences.length * 5);
 
   const stopPlayback = useCallback((withHaptic = false) => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
-    if (audioElRef.current) {
-      audioElRef.current.pause();
-    }
     if (videoElRef.current) {
       videoElRef.current.pause();
     }
-    if (sentenceTimerRef.current) {
-      clearInterval(sentenceTimerRef.current);
-      sentenceTimerRef.current = null;
-    }
-    if (clockTimerRef.current) {
-      clearInterval(clockTimerRef.current);
-      clockTimerRef.current = null;
+    if (audioElRef.current) {
+      audioElRef.current.pause();
     }
     if (withHaptic) {
       triggerHaptic(HAPTIC_PATTERNS.stopVoice);
@@ -165,75 +140,60 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   const startPlayback = useCallback(
     (customRate?: 0.85 | 1) => {
       const rateToUse = customRate || speechRate;
-      stopPlayback(false);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
       triggerHaptic(HAPTIC_PATTERNS.startVoice);
-      setIsPlaying(true);
-      setActiveSentenceIdx(0);
-      setElapsedSec(0);
       setAwaitingFirstTouchForNfc(false);
 
-      clockTimerRef.current = setInterval(() => {
-        setElapsedSec((s) => (s + 1 <= totalSec ? s + 1 : totalSec));
-      }, 1000);
-
-      // If hospital uploaded a real MP4/WebM video with its own sound, play video directly
       if (resolvedVideo && videoElRef.current) {
         videoElRef.current.playbackRate = rateToUse;
-        videoElRef.current.play().catch(() => {
-          setIsPlaying(false);
-          setAwaitingFirstTouchForNfc(true);
-        });
+        videoElRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {
+            setIsPlaying(false);
+            setAwaitingFirstTouchForNfc(true);
+          });
         return;
       }
 
       if (resolvedAudio && audioElRef.current) {
         audioElRef.current.playbackRate = rateToUse;
-        audioElRef.current.play().catch(() => {
-          setIsPlaying(false);
-          setAwaitingFirstTouchForNfc(true);
-        });
+        audioElRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {
+            setIsPlaying(false);
+            setAwaitingFirstTouchForNfc(true);
+          });
         return;
       }
 
-      let idx = 0;
-      sentenceTimerRef.current = setInterval(() => {
-        idx += 1;
-        if (idx >= sentences.length) {
-          stopPlayback(false);
-          setActiveSentenceIdx(0);
-          setElapsedSec(0);
-        } else {
-          setActiveSentenceIdx(idx);
-        }
-      }, rateToUse === 0.85 ? 5200 : 4100);
-
+      // Fallback TTS only when an item has neither video nor uploaded audio
+      setIsPlaying(true);
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try {
-          window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(fullSpokenText);
           utter.lang = 'tr-TR';
           utter.rate = rateToUse;
-          utter.volume = 1;
           const voices = window.speechSynthesis.getVoices();
           const trVoice = voices.find((v) => v.lang.toLowerCase().startsWith('tr'));
           if (trVoice) utter.voice = trVoice;
-          utter.onend = () => {
-            stopPlayback(false);
-            setActiveSentenceIdx(0);
-          };
+          utter.onend = () => setIsPlaying(false);
           utter.onerror = (ev) => {
             if (ev.error === 'not-allowed') {
-              stopPlayback(false);
+              setIsPlaying(false);
               setAwaitingFirstTouchForNfc(true);
             }
           };
           window.speechSynthesis.speak(utter);
         } catch {
-          // Sentence subtitle progression continues smoothly
+          // Ignore
         }
       }
     },
-    [fullSpokenText, resolvedAudio, resolvedVideo, sentences.length, speechRate, stopPlayback, totalSec]
+    [fullSpokenText, resolvedAudio, resolvedVideo, speechRate]
   );
 
   const togglePlay = useCallback(() => {
@@ -245,36 +205,27 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     }
   }, [isPlaying, startPlayback, stopPlayback]);
 
+  const restartFromBeginning = () => {
+    if (videoElRef.current) {
+      videoElRef.current.currentTime = 0;
+    }
+    if (audioElRef.current) {
+      audioElRef.current.currentTime = 0;
+    }
+    setCurrentTime(0);
+    startPlayback();
+  };
+
   useEffect(() => {
+    setCurrentTime(0);
+    setIsPlaying(false);
     return () => {
       stopPlayback(false);
       stopVoiceCommandRef.current?.();
       if (cprTimerRef.current) clearInterval(cprTimerRef.current);
       cprAudioCtxRef.current?.close().catch(() => {});
     };
-  }, [fullSpokenText, stopPlayback]);
-
-  // Breathing 4s inhale / 8s exhale pacer (like 00:26 in reference video)
-  useEffect(() => {
-    if (!hasBreathingPacer) {
-      setBreathCountdown(null);
-      return;
-    }
-    setBreathCountdown({ count: 4, phase: 'in' });
-    if (!isPlaying) return;
-
-    const timer = setInterval(() => {
-      setBreathCountdown((prev) => {
-        if (!prev) return { count: 4, phase: 'in' };
-        if (prev.count > 1) return { ...prev, count: prev.count - 1 };
-        return prev.phase === 'in'
-          ? { count: 8, phase: 'out' }
-          : { count: 4, phase: 'in' };
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [hasBreathingPacer, isPlaying]);
+  }, [title, resolvedVideo, stopPlayback]);
 
   // 110 BPM CPR Metronome
   useEffect(() => {
@@ -307,7 +258,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
           osc.stop(ctx.currentTime + 0.075);
         }
       } catch {
-        // Ignore audio context restriction
+        // Ignore
       }
     }, 545);
 
@@ -316,7 +267,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     };
   }, [cprActive]);
 
-  // Auto-start when opened via NFC (?oto=1) or when blindAssistMode is enabled
+  // NFC (?oto=1) & Blind Assist Auto-Play
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const isNfcTrigger =
@@ -332,19 +283,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
 
     const t = setTimeout(() => {
       startPlayback();
-      setTimeout(() => {
-        if (
-          typeof window !== 'undefined' &&
-          'speechSynthesis' in window &&
-          !window.speechSynthesis.speaking &&
-          (!audioElRef.current || audioElRef.current.paused) &&
-          (!videoElRef.current || videoElRef.current.paused)
-        ) {
-          setIsPlaying(false);
-          setAwaitingFirstTouchForNfc(true);
-        }
-      }, 280);
-    }, 150);
+    }, 180);
 
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -360,7 +299,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     return () => window.removeEventListener('pointerdown', onTouch);
   }, [awaitingFirstTouchForNfc, startPlayback]);
 
-  // Silent Double-Tap & Shake-to-Listen
+  // Silent Double-Tap & Shake-to-Play
   useEffect(() => {
     let lastTap = 0;
     let lastShake = 0;
@@ -440,207 +379,174 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     );
   };
 
-  const slideIndex =
-    videoSlides.length > 0
-      ? Math.min(
-          videoSlides.length - 1,
-          Math.floor((activeSentenceIdx / Math.max(1, sentences.length)) * videoSlides.length)
-        )
-      : 0;
-  const currentSlide = videoSlides[slideIndex];
-  const currentSubtitle = sentences[activeSentenceIdx] || currentSlide?.subtitle || title;
+  const progressPct = duration > 0 ? Math.min(100, Math.round((currentTime / duration) * 100)) : 0;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {awaitingFirstTouchForNfc && (
         <button
           type="button"
           onClick={() => startPlayback()}
-          className="w-full min-h-[54px] rounded-2xl bg-[#0D6E6E] px-4 py-3 text-left text-white font-display text-sm font-extrabold flex items-center justify-between gap-2 cursor-pointer"
+          className="w-full min-h-[48px] rounded-xl bg-[#0D6E6E] px-4 py-2.5 text-left text-white font-display text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 cursor-pointer"
         >
-          <span>Sesli videoyu başlatmak için ekrana dokunun</span>
-          <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <span>Videoyu başlatmak için ekrana dokunun</span>
+          <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
         </button>
       )}
 
-      {/* VERTICAL 9:16 REELS-STYLE MOBILE STAGE (Like 00:17–00:29 in Reference Video) */}
-      <div className="relative mx-auto w-full aspect-[9/13] max-h-[68dvh] rounded-3xl overflow-hidden border border-white/15 bg-[#0B192C] shadow-xl">
+      {/* CLEAN UNOBSTRUCTED 9:16 VERTICAL VIDEO FRAME (Burned-in subtitles stay 100% visible!) */}
+      <div className="relative mx-auto w-full aspect-[9/16] max-h-[66dvh] rounded-2xl overflow-hidden border border-white/15 bg-black shadow-lg">
         {resolvedVideo ? (
           <video
             ref={videoElRef}
             playsInline
+            preload="metadata"
             poster={resolvedPoster}
             src={resolvedVideo}
+            onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) setDuration(d);
+            }}
+            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onEnded={() => setIsPlaying(false)}
             onClick={togglePlay}
-            className="w-full h-full object-cover cursor-pointer"
+            className="w-full h-full object-contain bg-black cursor-pointer"
           />
         ) : (
           <img
-            src={currentSlide?.imageUrl || resolvedPoster}
+            src={resolvedPoster}
             alt={imageAlt}
-            width={720}
-            height={1040}
+            width={540}
+            height={960}
             fetchPriority="high"
-            decoding="sync"
             onClick={togglePlay}
-            className={cn(
-              'w-full h-full object-cover object-center transition-transform duration-1000 cursor-pointer',
-              isPlaying ? 'scale-105' : 'scale-100'
-            )}
+            className="w-full h-full object-cover cursor-pointer"
           />
         )}
 
-        {/* Subtle Top & Bottom Readability Gradient */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060E1A]/95 via-[#060E1A]/20 to-black/35"
-        />
-
-        {/* Top-Left Minimal Speaker Status Pill */}
-        <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 backdrop-blur-xs px-3 py-1 text-xs font-bold text-white">
-            <span
-              className={cn(
-                'w-2 h-2 rounded-full',
-                isPlaying ? 'bg-[#34D399] animate-pulse' : 'bg-slate-400'
-              )}
-            />
-            {isPlaying ? 'Sesli Anlatılıyor' : 'Hazır'}
-          </span>
-
-          {hasCprMetronome && (
-            <button
-              type="button"
-              onClick={() => setCprActive((v) => !v)}
-              aria-pressed={cprActive}
-              className={cn(
-                'min-h-[36px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold text-white cursor-pointer transition-transform',
-                cprActive ? 'bg-[#B91C1C]' : 'bg-black/65',
-                cprPulse ? 'scale-108' : 'scale-100'
-              )}
-            >
-              <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-              {cprActive ? '110/dk Açık' : '110/dk Ritim'}
-            </button>
-          )}
-        </div>
-
-        {/* Interactive Breathing Countdown Badge (Positioned cleanly above subtitle so faces stay clear) */}
-        {breathCountdown && (
-          <div className="pointer-events-none absolute right-3.5 top-14 flex items-center gap-2 rounded-2xl bg-[#0B192C]/85 backdrop-blur-xs border border-white/25 px-3 py-2 shadow-lg">
-            <div
-              className={cn(
-                'w-10 h-10 rounded-full flex items-center justify-center font-display text-lg font-extrabold text-white transition-transform duration-700',
-                breathCountdown.phase === 'in'
-                  ? 'bg-[#0D6E6E] scale-105'
-                  : 'bg-[#047857] scale-95'
-              )}
-            >
-              {breathCountdown.count}
-            </div>
-            <div className="pr-1">
-              <div className="text-[11px] font-extrabold text-[#5EEAD4] flex items-center gap-1">
-                <Wind className="w-3 h-3" aria-hidden="true" />
-                Nefes Ritmi
-              </div>
-              <div className="text-xs font-bold text-white">
-                {breathCountdown.phase === 'in' ? 'Burnunuzdan alın' : 'Yavaşça verin'}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Center Big Play Button Overlay when Paused */}
+        {/* Center Play Overlay ONLY when paused */}
         {!isPlaying && (
           <button
             type="button"
             onClick={togglePlay}
-            aria-label="Sesli Videoyu Başlat"
-            className="absolute inset-0 m-auto w-18 h-18 rounded-full bg-[#0D6E6E]/95 hover:bg-[#0F8A8A] text-white flex items-center justify-center shadow-2xl border-2 border-white/30 cursor-pointer active:scale-95 transition-transform"
+            aria-label="Videoyu Oynat"
+            className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-[#0D6E6E]/92 hover:bg-[#0F8A8A] text-white flex items-center justify-center shadow-2xl border-2 border-white/35 cursor-pointer active:scale-95 transition-transform"
           >
-            <Play className="w-8 h-8 fill-current ml-0.5" aria-hidden="true" />
+            <Play className="w-7 h-7 fill-current ml-0.5" aria-hidden="true" />
           </button>
         )}
 
-        {/* Bottom Synced Subtitle + Scrubber & Audio Controls */}
-        <div className="absolute bottom-0 inset-x-0 p-4 space-y-3">
-          {/* Live Subtitle Box (Matches 00:20 of reference video) */}
-          <div className="rounded-2xl bg-black/75 backdrop-blur-xs px-4 py-2.5 text-center">
-            <p className="text-sm sm:text-base font-bold text-white leading-snug">
-              {currentSubtitle}
-            </p>
-          </div>
+        {hasCprMetronome && (
+          <button
+            type="button"
+            onClick={() => setCprActive((v) => !v)}
+            aria-pressed={cprActive}
+            className={cn(
+              'absolute top-3 right-3 min-h-[36px] inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold text-white cursor-pointer transition-transform',
+              cprActive ? 'bg-[#B91C1C]' : 'bg-black/65',
+              cprPulse ? 'scale-108' : 'scale-100'
+            )}
+          >
+            <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+            {cprActive ? '110/dk Açık' : '110/dk Ritim'}
+          </button>
+        )}
+      </div>
 
-          {/* Progress Bar */}
-          <div className="w-full h-1 rounded-full bg-white/25 overflow-hidden">
-            <div
-              className="h-full bg-[#5EEAD4] transition-all duration-500"
-              style={{ width: `${Math.min(100, Math.round((elapsedSec / totalSec) * 100))}%` }}
-            />
-          </div>
+      {/* SLEEK CONTROL BAR BELOW VIDEO (Zero overlap with burned-in video subtitles!) */}
+      <div className="rounded-xl border border-white/12 bg-white/6 px-3 py-2.5 space-y-2">
+        <div
+          role="progressbar"
+          aria-label="Video ilerleme çubuğu"
+          aria-valuenow={progressPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          onClick={(e) => {
+            if (!videoElRef.current || !duration) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            videoElRef.current.currentTime = ratio * duration;
+          }}
+          className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden cursor-pointer"
+        >
+          <div
+            className="h-full bg-[#5EEAD4] transition-all duration-200"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
 
-          {/* Clean Bottom Control Row */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={togglePlay}
-                aria-pressed={isPlaying}
-                className={cn(
-                  'min-h-[42px] inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-extrabold text-white cursor-pointer',
-                  isPlaying ? 'bg-[#B91C1C]' : 'bg-[#0D6E6E]'
-                )}
-              >
-                {isPlaying ? (
-                  <>
-                    <Pause className="w-4 h-4" aria-hidden="true" />
-                    Durdur
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-4 h-4" aria-hidden="true" />
-                    Sesli İzle
-                  </>
-                )}
-              </button>
-
-              <span className="font-mono text-xs text-slate-200">
-                {formatSec(elapsedSec)} / {formatSec(totalSec)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSpeechRate((r) => (r === 1 ? 0.85 : 1))}
-                aria-pressed={speechRate === 0.85}
-                className="min-h-[38px] rounded-xl bg-white/15 hover:bg-white/25 px-2.5 text-xs font-bold text-white cursor-pointer"
-              >
-                {speechRate === 0.85 ? '0.85x' : '1.0x'}
-              </button>
-
-              {speechCmdAvailable && (
-                <button
-                  type="button"
-                  onClick={handleVoiceCommand}
-                  aria-pressed={listeningCommand}
-                  aria-label="Sesli Komut"
-                  className={cn(
-                    'min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-white cursor-pointer',
-                    listeningCommand ? 'bg-[#B91C1C]' : 'bg-white/15 hover:bg-white/25'
-                  )}
-                >
-                  {listeningCommand ? (
-                    <VolumeX className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <Mic className="w-4 h-4" aria-hidden="true" />
-                  )}
-                </button>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-pressed={isPlaying}
+              className={cn(
+                'min-h-[38px] inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold text-white cursor-pointer',
+                isPlaying ? 'bg-[#B91C1C]' : 'bg-[#0D6E6E]'
               )}
-            </div>
+            >
+              {isPlaying ? (
+                <>
+                  <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                  Duraklat
+                </>
+              ) : (
+                <>
+                  <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                  Oynat
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={restartFromBeginning}
+              aria-label="Baştan başlat"
+              className="min-h-[38px] min-w-[38px] rounded-lg bg-white/10 hover:bg-white/18 text-white flex items-center justify-center cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+
+            <span className="font-mono text-[11px] text-slate-300 pl-1">
+              {formatSec(currentTime)} / {formatSec(duration)}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const next = speechRate === 1 ? 0.85 : 1;
+                setSpeechRate(next);
+                if (videoElRef.current) videoElRef.current.playbackRate = next;
+              }}
+              aria-pressed={speechRate === 0.85}
+              className="min-h-[38px] rounded-lg bg-white/10 hover:bg-white/18 px-2.5 text-xs font-bold text-white cursor-pointer"
+            >
+              {speechRate === 0.85 ? '0.85x' : '1.0x'}
+            </button>
+
+            {speechCmdAvailable && (
+              <button
+                type="button"
+                onClick={handleVoiceCommand}
+                aria-pressed={listeningCommand}
+                aria-label="Sesli Komut"
+                className={cn(
+                  'min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-white cursor-pointer',
+                  listeningCommand ? 'bg-[#B91C1C]' : 'bg-white/10 hover:bg-white/18'
+                )}
+              >
+                {listeningCommand ? (
+                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>

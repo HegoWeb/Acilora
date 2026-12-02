@@ -2,7 +2,12 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { sanitizeSafeUrl, sanitizeText } from '@/lib/utils';
 import { detectSystemAccessibilityPreference } from '@/lib/blindAccessibility';
 
-export type GuideCategory = 'ana-giris' | 'acil-bolum' | 'ilk-yardim';
+export type GuideCategory =
+  | 'acil-surec'
+  | 'acil-durumlar'
+  | 'sik-sikayetler'
+  | 'gunluk-saglik';
+
 export type TriageTone = 'overview' | 'red' | 'amber' | 'green' | 'teal';
 
 export interface VideoCaptionSlide {
@@ -15,6 +20,7 @@ export interface VideoCaptionSlide {
 export interface GuideItem {
   id: string;
   slug: string;
+  shortLabel?: string;
   qrCodeLabel: string;
   category: GuideCategory;
   triageTone: TriageTone;
@@ -26,11 +32,11 @@ export interface GuideItem {
   durationLabel: string;
   imageUrl: string;
   imageAlt: string;
-  videoUrl?: string; // Supports idb:// uploaded MP4/WebM or https:// video URL
-  audioUrl?: string; // Supports idb:// uploaded MP3/WAV or https:// audio URL
+  videoUrl?: string;
+  audioUrl?: string;
   summary: string;
-  blindDirection?: string; // Clock-face & step-count spatial direction for blind/low-vision patients
-  audioScript: string; // Full Turkish voice script for blind/low-vision TTS & verbatim transcript
+  blindDirection?: string;
+  audioScript: string;
   steps: string[];
   importantWarning?: string;
   neverDoList?: string[];
@@ -47,432 +53,494 @@ export interface UrgentAlert {
   updatedAt: string;
 }
 
-const STORAGE_KEY = 'acilora_mobile_guides_v2';
-const CHANNEL_NAME = 'acilora_mobile_sync_v2';
+const STORAGE_KEY = 'acilora_mobile_guides_v3';
+const CHANNEL_NAME = 'acilora_mobile_sync_v3';
 
 export const DEFAULT_GUIDES: GuideItem[] = [
+  /* 1. ACİL SERVİS SÜRECİ VE HASTA GÜVENLİĞİ (4 VİDEO) */
   {
-    id: 'g-1',
-    slug: 'acil-giris',
-    qrCodeLabel: 'QR-ACIL-GIRIS',
-    category: 'ana-giris',
+    id: 'v-1',
+    slug: 'triyaj-renkli-alanlar',
+    shortLabel: 'Triyaj Alanları',
+    qrCodeLabel: 'QR-ACIL-001',
+    category: 'acil-surec',
     triageTone: 'overview',
     isMainEntrance: true,
-    title: 'Acil Servis Giriş Rehberi',
-    locationLabel: 'Ana Giriş',
-    durationLabel: '01:20 Sesli & Görüntülü Anlatım',
-    imageUrl: '/images/acil-giris.webp',
-    imageAlt: 'Hastane acil servis ana giriş kapısı ve ambulans yanaşma alanı',
+    title: 'Acil Serviste Triyaj ve Renkli Alanlar',
+    locationLabel: 'Acil Servis Giriş ve Triyaj',
+    durationLabel: '01:02',
+    imageUrl: '/images/posters/triyaj-renkli-alanlar.webp',
+    imageAlt: 'Acil serviste triyaj ve kırmızı, sarı, yeşil alanları anlatan sağlık personeli',
+    videoUrl: '/videos/triyaj-renkli-alanlar.mp4',
     summary:
-      'Acil servise hoş geldiniz. Bu ana rehber; kayıt, triyaj ölçümü, kırmızı-sarı-yeşil alan yönlendirmesi, tahlil/röntgen ve taburculuk adımlarının tamamını anlatır.',
+      'Acil servislerde hastaların geliş sırasına göre değil tıbbi aciliyet derecesine göre Kırmızı, Sarı ve Yeşil alanlara yönlendirilme sürecini açıklar.',
     blindDirection:
-      'Giriş kapısındaki sarı kabartmalı kılavuz izi takip ederek saat 12 yönünde düz 10 adım ilerleyiniz; tam karşınızda Triyaj ve İlk Kayıt Bankosu yer almaktadır.',
+      'Giriş kapısından sarı kabartmalı kılavuz izi takip ederek saat 12 yönünde 10 adım ilerlediğinizde Triyaj Değerlendirme Bankosuna ulaşırsınız.',
     audioScript:
-      'Acilora Acil Servis Ana Giriş Rehberine hoş geldiniz. Göğüs ağrısı, şiddetli nefes darlığı, bilinç kaybı veya durmayan kanama varsa sıra beklemeden doğrudan Kırmızı Alana geçiniz. Diğer tüm başvurular için birinci adım olarak hemen karşınızdaki Kayıt ve Triyaj Bankosuna kimliğinizle başvurunuz. Görevli hemşiremiz tansiyon, ateş ve oksijen ölçümünüzü yaparak aciliyet durumunuza göre sizi Kırmızı, Sarı veya Yeşil Alana yönlendirecektir. Gittiğiniz her bölümün kapısındaki karekodu okutarak o birime ait sesli ve görüntülü açıklamayı dinleyebilirsiniz.',
+      'Triyaj, acil servise başvuran hastaların sağlık durumlarının aciliyet derecesine göre değerlendirilmesi ve uygun müdahale alanına yönlendirilmesidir. Kırmızı Alan; kalp durması, solunum durması, ciddi göğüs ağrısı ve ağır kanama gibi hayati tehlikesi bulunan hastalara hemen müdahale edilen alandır. Sarı Alan; şiddetli karın ağrısı, kırık şüphesi ve orta dereceli travmalar gibi ciddi sağlık sorunu bulunan hastaların değerlendirildiği alandır. Yeşil Alan ise hafif baş ağrısı, soğuk algınlığı ve hafif ağrılar gibi genel durumu stabil hastalar içindir.',
     steps: [
-      'Hayati tehlike (göğüs ağrısı, bilinç kaybı, ağır travma) varsa sıra almadan doğrudan Kırmızı Alana ilerleyiniz.',
-      'Diğer durumlarda T.C. kimlik kartınızla Giriş Kayıt ve Triyaj Bankosuna başvurunuz.',
-      'Triyaj görevlisine ana şikayetinizi, düzenli ilaçlarınızı ve ilaç alerjilerinizi söyleyiniz.',
-      'Size verilen renk koduna (Kırmızı, Sarı veya Yeşil şerit) göre koridordaki ilgili bölüme geçiniz.',
-      'Gittiğiniz bölümdeki karekodu okutarak o bölümde yapılacak işlemleri sesli veya görüntülü takip ediniz.',
+      'Acil servise başvurduğunuzda önce triyaj biriminde aciliyet derecenizin değerlendirilmesini bekleyin.',
+      'Kırmızı Alan: Kalp/solunum durması, ciddi göğüs ağrısı ve ağır kanamalarda anında müdahale edilir.',
+      'Sarı Alan: Şiddetli karın ağrısı, kırık şüphesi ve orta dereceli travmalar değerlendirilir.',
+      'Yeşil Alan: Soğuk algınlığı ve hafif ağrılar gibi durumu stabil başvurular muayene edilir.',
+      'Muayene önceliğinin geliş saatine göre değil, tıbbi aciliyet derecesine göre belirlendiğini unutmayın.',
     ],
     importantWarning:
-      'Muayene ve müşahede alanlarına enfeksiyon kontrolü nedeniyle yalnızca 1 refakatçi kabul edilmektedir.',
-    videoSlides: [
-      {
-        timeLabel: 'Bölüm 1/4',
-        heading: 'Karşılama ve Hayati Risk Kontrolü',
-        subtitle: 'Göğüs ağrısı, nefes darlığı veya bilinç kaybında beklemeden Kırmızı Alana geçilir.',
-        imageUrl: '/images/acil-giris.webp',
-      },
-      {
-        timeLabel: 'Bölüm 2/4',
-        heading: 'Kayıt ve Triyaj Ölçümü',
-        subtitle: 'Tansiyon, ateş ve oksijen ölçümü yapılarak aciliyet renginiz belirlenir.',
-        imageUrl: '/images/kirmizi-alan.webp',
-      },
-      {
-        timeLabel: 'Bölüm 3/4',
-        heading: 'Muayene, Kan Tahlili ve Görüntüleme',
-        subtitle: 'İlgili alanda hekim muayenesi, serum tedavisi ve röntgen/tahlil işlemleri yapılır.',
-        imageUrl: '/images/ilk-yardim-kit.webp',
-      },
-      {
-        timeLabel: 'Bölüm 4/4',
-        heading: 'E-Reçete ve Taburculuk',
-        subtitle: 'Sonuçlar değerlendirildikten sonra epikriz raporu ve e-reçete ile çıkış yapılır.',
-        imageUrl: '/images/ilk-yardim-ilac.webp',
-      },
-    ],
+      'Kalp durması, solunum durması, ciddi göğüs ağrısı veya ağır kanamada sıra beklemeden Kırmızı Alana başvurunuz.',
+    videoSlides: [],
   },
   {
-    id: 'g-2',
-    slug: 'triyaj-kayit',
-    qrCodeLabel: 'QR-TRIYAJ-01',
-    category: 'acil-bolum',
-    triageTone: 'teal',
-    title: 'Triyaj ve Kayıt Bankosu',
-    locationLabel: 'Giriş • Banko 1',
-    durationLabel: '00:50 Sesli & Görüntülü',
-    imageUrl: '/images/kirmizi-alan.webp',
-    imageAlt: 'Hastane acil servis kayıt ve triyaj karşılama bankosu',
-    summary:
-      'Acil serviste muayene sırası geliş saatine göre değil, hastanın tıbbi aciliyet derecesine göre belirlenir.',
-    blindDirection:
-      'Triyaj bankosunun hemen önündesiniz. Göğüs hizasındaki kimlik uzatma penceresi saat 12 yönündedir; tansiyon ve oksijen ölçüm kol desteği sağ elinizin hizasındadır.',
-    audioScript:
-      'Triyaj ve İlk Değerlendirme Bankosundasınız. Lütfen kimliğinizi hazırlayınız. Hemşiremiz kan basıncınızı, ateşinizi ve parmak ucu oksijen değerinizi ölçecektir. Gebelik ihtimali, kalp pili, kan sulandırıcı ilaç kullanımı veya alerjiniz varsa mutlaka bu aşamada belirtiniz.',
-    steps: [
-      'Kimlik kartınızı görevli personele uzatınız.',
-      'Tansiyon ve oksijen ölçümü için kolunuzu dinlenme masasına yerleştiriniz.',
-      'Gebelik, diyabet, kalp hastalığı veya ilaç alerjiniz varsa hemşireye bildiriniz.',
-      'Yönlendirme fişinizdeki renkli koridor şeridini takip ederek muayene odasına ilerleyiniz.',
-    ],
-    importantWarning:
-      'Beklerken baş dönmesi, soğuk terleme veya ağrıda artış olursa hemen triyaj hemşiresine haber veriniz.',
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/2',
-        heading: 'Yaşamsal Bulguların Ölçülmesi',
-        subtitle: 'Tansiyon, nabız, ateş ve oksijen değerleriniz 30 saniyede kayıt altına alınır.',
-        imageUrl: '/images/kirmizi-alan.webp',
-      },
-      {
-        timeLabel: 'Adım 2/2',
-        heading: 'Öncelik Renginin Belirlenmesi',
-        subtitle: 'Kritik hastaların beklemeden hekime ulaşması için Kırmızı, Sarı veya Yeşil kod atanır.',
-        imageUrl: '/images/triyaj.webp',
-      },
-    ],
-  },
-  {
-    id: 'g-3',
-    slug: 'kirmizi-alan',
-    qrCodeLabel: 'QR-KIRMIZI-02',
-    category: 'acil-bolum',
-    triageTone: 'red',
-    title: 'Kırmızı Alan Girişi',
-    locationLabel: 'Kırmızı Şerit',
-    durationLabel: '00:45 Sesli & Görüntülü',
-    imageUrl: '/images/sari-alan.webp',
-    imageAlt: 'Acil servis kritik müdahale ekibi hekimi',
-    summary:
-      'Hayati tehlike taşıyan hastalara saniyeler içinde ekip halinde müdahale edilen yüksek öncelikli acil alandır.',
-    blindDirection:
-      'Otomatik sedye kapısının önündesiniz. Sedye geçişini açık bırakmak için saat 3 yönüne dönüp 4 adım ilerleyerek Hasta Yakını Bilgilendirme Noktasına geçiniz.',
-    audioScript:
-      'Kırmızı Alan girişindesiniz. İçeride hayati risk taşıyan hastalara acil tıp ekibi tarafından kesintisiz müdahale edilmektedir. Sedye geçişini kapatmamak için lütfen otomatik kapı önünde durmayınız. Hasta yakınlarımız yan taraftaki Bilgilendirme Noktasında bekleyebilir; sorumlu hekimimiz ilk müdahale tamamlandığında size bizzat bilgi verecektir.',
-    steps: [
-      'Sedye ve ambulans kapısının önünü her zaman açık bırakınız.',
-      'Hastanın kullandığı ilaç listesi veya önceki raporları yanınızdaysa görevli personele teslim ediniz.',
-      'Hasta Yakını Bilgilendirme Alanında sorumlu doktorun çağrısını bekleyiniz.',
-    ],
-    importantWarning:
-      'İçeride hayati müdahale yapıldığından izinsiz giriş ve telefonla görüntü kaydı kesinlikle yasaktır.',
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/2',
-        heading: 'Sıfır Bekleme ile Kritik Müdahale',
-        subtitle: 'Kalp krizi, solunum yetmezliği ve ağır travmalar doğrudan monitörize alana alınır.',
-        imageUrl: '/images/sari-alan.webp',
-      },
-      {
-        timeLabel: 'Adım 2/2',
-        heading: 'Hekim Bilgilendirme Süreci',
-        subtitle: 'İlk stabilizasyon sağlanır sağlanmaz hekimimiz hasta yakınlarını yüz yüze bilgilendirir.',
-        imageUrl: '/images/acil-giris.webp',
-      },
-    ],
-  },
-  {
-    id: 'g-4',
-    slug: 'sari-alan-musahede',
-    qrCodeLabel: 'QR-SARI-03',
-    category: 'acil-bolum',
+    id: 'v-2',
+    slug: 'alerji-guvenligi',
+    shortLabel: 'Alerji Güvenliği',
+    qrCodeLabel: 'QR-ACIL-002',
+    category: 'acil-surec',
     triageTone: 'amber',
-    title: 'Sarı Alan ve Müşahede',
-    locationLabel: 'Sarı Şerit',
-    durationLabel: '00:55 Sesli & Görüntülü',
-    imageUrl: '/images/ilk-yardim-kit.webp',
-    imageAlt: 'Eldivenli sağlık personelinin damar yolu ve enjeksiyon uygulaması',
+    title: 'Alerji Güvenliği ve Taburculuk Süreci',
+    locationLabel: 'Müşahede ve Taburculuk',
+    durationLabel: '01:07',
+    imageUrl: '/images/posters/alerji-guvenligi.webp',
+    imageAlt: 'Acil serviste ilaç ve gıda alerjisi güvenliğini anlatan sağlık personeli',
+    videoUrl: '/videos/alerji-guvenligi.mp4',
     summary:
-      'Damar yolu açılması, serum/ilaç tedavisi, kan tahlili ve yakın gözlem gerektiren hastalarımızın tedavi bölümüdür.',
-    blindDirection:
-      'Sarı kabartmalı iz boyunca ilerlediğinizde sol duvarda gözlem yatakları sıralanır; her yatağın sağ başucunda kabartmalı hemşire çağrı butonu bulunmaktadır.',
+      'İlaç ve serum uygulaması öncesi alerji bildirimi, müşahede takibi ve taburculuk sonrası alerji kartı çıkartılması adımlarını anlatır.',
     audioScript:
-      'Sarı Alan Muayene ve Müşahede Bölümündesiniz. Doktor muayenenizin ardından kan tahlili, EKG veya serum tedaviniz burada uygulanır. Doktorunuz izin vermeden su veya yiyecek tüketmeyiniz. Serum akış hızına kesinlikle dokunmayınız; serum bittiğinde veya kolunuzda ağrı ve şişlik olduğunda yatak başındaki hemşire çağrı butonuna basınız.',
+      'Acil serviste takip boyunca sedyede kalınmalı, ilaç veya serum uygulanmadan önce bilinen tüm ilaç, gıda ve madde alerjileri sağlık ekibine bildirilmelidir. Tedavi sırasında ani kızarıklık, kaşıntı, yüzde veya dudaklarda şişme gelişirse derhal hemşireye haber verilmelidir. Taburculuk sonrasında reaksiyona yol açan ilaç not edilmeli, asla tekrar kullanılmamalı ve ilk 3 gün içinde aile hekimine başvurularak alerji kartı çıkarılmalıdır.',
     steps: [
-      'Barkodlu hasta bilekliğinizi hemşireye okutarak gözlem yatağınıza geçiniz.',
-      'Ultrason veya tomografi ihtimaline karşı doktor onayı olmadan su ve yemek yemeyiniz.',
-      'Serum ayarını değiştirmeyiniz; ihtiyaç halinde yatak başı çağrı zilini kullanınız.',
-      'Kan tahlili sonuçlarınız ortalama 45-60 dakika içinde doktor ekranına otomatik düşer.',
+      'İlaç veya serum uygulanmadan önce tüm ilaç, gıda ve madde alerjilerinizi sağlık ekibine bildirin.',
+      'Tedavi esnasında kızarıklık, kaşıntı veya yüz/dudak şişmesi hissederseniz hemen hemşire ziline basın.',
+      'Reaksiyon yapan ilacın adını kaydedin; asla tekrar kullanmayın ve danışmadan muadil almayın.',
+      'Diş hekimi dahil başvurduğunuz tüm hekimlere alerji durumunuzu belirtin.',
+      'Taburculuk sonrası ilk 3 gün içinde aile hekiminize başvurarak alerji kartı çıkarın.',
     ],
     importantWarning:
-      'Kan verdikten sonra pamuğu dirseğinizi bükmeden 5 dakika boyunca düz bastırınız.',
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/2',
-        heading: 'Damar Yolu, Kan Alma ve Serum Takibi',
-        subtitle: 'Tedaviniz süresince yaşamsal bulgularınız hemşire ekibimizce düzenli kontrol edilir.',
-        imageUrl: '/images/ilk-yardim-kit.webp',
-      },
-      {
-        timeLabel: 'Adım 2/2',
-        heading: 'Tahlil ve Görüntüleme Sonuç Değerlendirmesi',
-        subtitle: 'Sonuçlar çıktığında hekiminiz ikinci muayeneyi yaparak tedaviyi tamamlar.',
-        imageUrl: '/images/radyoloji-lab.webp',
-      },
-    ],
+      'Nefes darlığı, dudak, dil veya boğazda şişme, yayılan kurdeşen veya bayılma hissi gelişirse derhal 112’yi arayın.',
+    videoSlides: [],
   },
   {
-    id: 'g-5',
-    slug: 'yesil-alan',
-    qrCodeLabel: 'QR-YESIL-04',
-    category: 'acil-bolum',
-    triageTone: 'green',
-    title: 'Yeşil Alan Polikliniği',
-    locationLabel: 'Yeşil Şerit',
-    durationLabel: '00:40 Sesli & Görüntülü',
-    imageUrl: '/images/triyaj.webp',
-    imageAlt: 'Beyaz önlüklü ve stetoskoplu acil poliklinik hekimi',
+    id: 'v-3',
+    slug: 'dusmeleri-onleme',
+    shortLabel: 'Düşmeleri Önleme',
+    qrCodeLabel: 'QR-ACIL-003',
+    category: 'acil-surec',
+    triageTone: 'amber',
+    title: 'Hastanede Düşmeleri Önleme Rehberi',
+    locationLabel: 'Müşahede ve Yataklı Alanlar',
+    durationLabel: '00:49',
+    imageUrl: '/images/posters/dusmeleri-onleme.webp',
+    imageAlt: 'Hastanede düşme riskini önleme kurallarını anlatan hemşire',
+    videoUrl: '/videos/dusmeleri-onleme.mp4',
     summary:
-      'Genel durumu stabil, ayaktan muayene ve reçete/enjeksiyon ile tedavisi planlanan hastalarımız için muayene koridorudur.',
-    blindDirection:
-      'Koridor boyunca sağ duvar üzerinde 8’er adım arayla 1’den 4’e kadar muayene odaları yer alır; kapı kollarının üstünde kabartma oda numaraları bulunur.',
+      'Tedavi ve gözlem sırasında düşme riskini önlemek için yataktan güvenli kalkış, çağrı zili kullanımı ve refakat kurallarını açıklar.',
     audioScript:
-      'Yeşil Alan Ayaktan Muayene Koridorundasınız. Lütfen sıra numaranızı muayene odası kapısı üzerindeki ekrandan takip ediniz. Muayene sonrasında enjeksiyon veya pansuman yazıldıysa koridor sonundaki Uygulama Odasına geçebilir; e-reçete numaranızla nöbetçi eczaneden ilaçlarınızı alabilirsiniz.',
+      'Yataktan kalkmadan önce mutlaka hemşireden yardım isteyin; ayağa kalkarken önce yatak kenarında oturun, biraz bekleyin ve yavaşça kalkın. Kaymayan terlik veya ayakkabı kullanın, yürürken serum askısı ve tıbbi cihazlara dikkat edin. Çağrı zilini daima uzanabileceğiniz yerde bulundurun; baş dönmesi veya halsizlik hissederseniz tek başınıza hareket etmeyin.',
     steps: [
-      'Kapı üstü çağrı ekranından sıra numaranızı takip ediniz.',
-      'Muayene sırasında şikayet sürenizi ve kullandığınız ilaçları doktorunuza belirtiniz.',
-      'Enjeksiyon önerildiyse Uygulama Odasına, reçete yazıldıysa çıkış bankosuna ilerleyiniz.',
-    ],
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/2',
-        heading: 'Sıra Çağrı Ekranı ve Hekim Muayenesi',
-        subtitle: 'Numaranız yandığında ilgili muayene odasına giriniz.',
-        imageUrl: '/images/triyaj.webp',
-      },
-      {
-        timeLabel: 'Adım 2/2',
-        heading: 'E-Reçete ve Nöbetçi Eczane Çıkışı',
-        subtitle: 'Tedaviniz tamamlandığında e-reçete kodunuzla ilaçlarınızı temin edebilirsiniz.',
-        imageUrl: '/images/taburcu-eczane.webp',
-      },
-    ],
-  },
-  {
-    id: 'g-6',
-    slug: 'taburcu-eczane',
-    qrCodeLabel: 'QR-CIKIS-05',
-    category: 'acil-bolum',
-    triageTone: 'green',
-    title: 'Taburculuk ve Eczane',
-    locationLabel: 'Çıkış Bankosu',
-    durationLabel: '00:40 Sesli & Görüntülü',
-    imageUrl: '/images/ilk-yardim-ilac.webp',
-    imageAlt: 'Reçeteli tablet ilaç paketleri',
-    summary:
-      'Tedavisi tamamlanan hastalarımız için damar yolu çıkarımı, epikriz raporu, ilaç kullanımı ve nöbetçi eczane bilgileri.',
-    blindDirection:
-      'Taburculuk bankosu saat 12 yönünde tam karşınızdadır; hastaneden dış çıkış otomatik kapısı saat 9 yönünde 8 adım solunuzda yer alır.',
-    audioScript:
-      'Geçmiş olsun, Taburculuk ve Çıkış Noktasındasınız. Hastaneden ayrılmadan önce kolunuzdaki damar yolu kelebeğinin hemşire tarafından çıkarıldığından emin olunuz. Doktorunuzun yazdığı e-reçete kodunu ve epikriz raporunuzu çıkış bankosundan veya e-Nabız üzerinden görebilirsiniz. Evde yüksek ateş, nefes darlığı veya ilaç alerjisi gelişirse vakit kaybetmeden tekrar acil servisimize başvurunuz.',
-    steps: [
-      'Kolunuzda damar yolu (branül) takılıysa çıkış öncesi mutlaka hemşireye çıkarttırınız.',
-      'E-reçete kodunuzu ve ilaç kullanım saatlerinizi kontrol ediniz.',
-      'Önerilen poliklinik kontrol randevunuzu MHRS üzerinden almayı unutmayınız.',
+      'Yataktan kalkmadan önce hemşireden yardım isteyin; önce yatak kenarında oturup bekleyerek yavaşça kalkın.',
+      'Kaymayan, ayağınıza uygun terlik veya ayakkabı kullanın; serum askısı ve kablolara dikkat edin.',
+      'Yatak korkuluklarını indirmeyin ve çağrı zilini her zaman ulaşabileceğiniz yerde tutun.',
+      'Baş dönmesi, görme bulanıklığı veya halsizlik hissederseniz tek başınıza yürümeyin.',
     ],
     importantWarning:
-      'Damar yolu kelebeği takılı halde kesinlikle hastaneden ayrılmayınız.',
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/2',
-        heading: 'Güvenli Çıkış ve Damar Yolu Kontrolü',
-        subtitle: 'Branül çıkarılır ve yapılan tedavinin özeti olan epikriz raporu teslim edilir.',
-        imageUrl: '/images/ilk-yardim-ilac.webp',
-      },
-      {
-        timeLabel: 'Adım 2/2',
-        heading: 'Evde Dikkat Edilecek Belirtiler',
-        subtitle: 'Şikayetlerde artış veya ilaç reaksiyonu halinde derhal acile başvurunuz.',
-        imageUrl: '/images/taburcu-eczane.webp',
-      },
-    ],
+      'Baş dönmesi, baygınlık hissi veya ani halsizlik yaşarsanız tek başınıza kalkmayın, hemen çağrı ziline basın.',
+    videoSlides: [],
   },
   {
-    id: 'g-7',
-    slug: 'kalp-masaji-cpr',
-    qrCodeLabel: 'QR-ILKYARDIM-CPR',
-    category: 'ilk-yardim',
+    id: 'v-4',
+    slug: 'aydinlatilmis-onam',
+    shortLabel: 'Aydınlatılmış Onam',
+    qrCodeLabel: 'QR-ACIL-004',
+    category: 'acil-surec',
+    triageTone: 'teal',
+    title: 'Aydınlatılmış Onam ve Hasta Hakları',
+    locationLabel: 'Hasta Bilgilendirme ve Kayıt',
+    durationLabel: '00:51',
+    imageUrl: '/images/posters/aydinlatilmis-onam.webp',
+    imageAlt: 'Aydınlatılmış onam ve tedavi karar hakkını anlatan hekim',
+    videoUrl: '/videos/aydinlatilmis-onam.mp4',
+    summary:
+      'Tıbbi işlem öncesinde hastaların bilgilendirilme, soru sorma, onam verme ve tedaviyi reddetme haklarını açıklar.',
+    audioScript:
+      'Herhangi bir tıbbi işlem veya tedavi uygulanmadan önce yapılacak işlemin neden gerekli olduğunu, nasıl uygulanacağını, olası yararlarını ve risklerini öğrenme hakkınız vardır. Anlamadığınız her konuyu çekinmeden sorabilir, bilgilendirme sonrasında tedaviyi özgür iradenizle kabul edebilir veya olası sonuçlarını öğrenerek reddedebilirsiniz.',
+    steps: [
+      'Tıbbi işlem öncesinde tedavinin neden gerekli olduğunu ve nasıl uygulanacağını hekiminizden öğrenin.',
+      'İşlemin olası yararları ve riskleri hakkında açıklama isteyin.',
+      'Anlamadığınız her noktayı çekinmeden sağlık personeline sorun.',
+      'Tedaviyi reddetmeyi düşünüyorsanız doğabilecek tıbbi sonuçları dikkatle dinleyip özgür iradenizle karar verin.',
+    ],
+    importantWarning:
+      'Tedaviyi reddetmeniz halinde oluşabilecek sağlık risklerini hekiminizden tam öğrenmeden karar vermeyin.',
+    videoSlides: [],
+  },
+
+  /* 2. ACİL DURUMLAR VE İLK YARDIM (5 VİDEO) */
+  {
+    id: 'v-5',
+    slug: 'kalp-krizi',
+    shortLabel: 'Kalp Krizi',
+    qrCodeLabel: 'QR-ACIL-005',
+    category: 'acil-durumlar',
     triageTone: 'red',
     hasCprMetronome: true,
-    title: 'Kalp Masajı (CPR)',
-    locationLabel: 'İlk Yardım',
-    durationLabel: '110 Bası/Dk Sesli Ritimli',
-    imageUrl: '/images/radyoloji-lab.webp',
-    imageAlt: 'Kalp anatomisi ve elektrokardiyografi ritim çizelgesi',
+    title: 'Kalp Krizi Belirtileri ve Acil Müdahale',
+    locationLabel: 'Kırmızı Alan • Kritik Acil',
+    durationLabel: '00:54',
+    imageUrl: '/images/posters/kalp-krizi.webp',
+    imageAlt: 'Kalp krizi belirtilerini ve 112 çağrısını anlatan acil servis hekimi',
+    videoUrl: '/videos/kalp-krizi.mp4',
     summary:
-      'Bilinci kapalı ve normal nefes almayan kişide 112 ambulansı gelene kadar hayati organlara kan pompalayan temel yaşam desteğidir.',
+      'Göğüste baskı, sol kola/çeneye yayılan ağrı, soğuk terleme ve nefes darlığında saniyeler içinde yapılması gerekenleri anlatır.',
     audioScript:
-      'Kalp durması şüphesinde önce çevre güvenliğini sağlayın ve kişinin omuzlarına dokunarak iyi misiniz diye yüksek sesle seslenin. Yanıt yoksa ve göğüs kafesi normal inip kalkmıyorsa hemen 112 Acil Servisi hoparlöre alarak arayın. Kişiyi sert ve düz bir zemine sırtüstü yatırın. Göğüs kemiğinin tam ortasına iki elinizi kenetleyerek yerleştirin. Dirseklerinizi hiç bükmeden göğsü beş santimetre çökecek şekilde dakikada yüz ile yüz yirmi bası hızında ritmik kalp masajına başlayın. Sayfadaki yüz on ritim metronomunu başlatarak doğru hızı sesli takip edebilirsiniz.',
+      'Kalp krizi, kalbi besleyen damarlardan birinin tıkanmasıyla ortaya çıkar. Göğüste baskı, sıkışma, ağrı veya yanma sol kola, omuza, sırta ya da çeneye yayılabilir; nefes darlığı, soğuk terleme ve bulantı eşlik edebilir. Bu belirtiler başladığında geçmesini beklemeden hemen 112 aranmalı ve kendi aracınızla gitmeye çalışmadan dinlenerek ambulans beklenmelidir.',
     steps: [
-      'Bilinç ve solunumu 10 saniye içinde kontrol edin; tepki yoksa hemen 112’yi arayın.',
-      'Hastayı sert ve düz bir zemine sırtüstü yatırın.',
-      'Göğüs kemiğinin tam ortasına iki elinizi üst üste kenetleyerek yerleştirin.',
-      'Dirsekler dik olacak şekilde göğsü 5-6 cm bastırın ve her bası sonrası göğsün yükselmesine izin verin.',
-      'Dakikada 100-120 bası hızında 112 ekibi gelene kadar kesintisiz devam edin.',
+      'Göğüste baskı, sıkışma ve sol kol, omuz, sırt veya çeneye yayılan ağrıyı ciddiye alın.',
+      'Nefes darlığı, soğuk terleme, bulantı ve ani halsizlik belirtilerini kontrol edin.',
+      'Belirtilerin geçmesini beklemeden derhal 112 Acil Çağrı Merkezi’ni arayın.',
+      'Kendi aracınızla hastaneye gitmeye çalışmayın; efor sarf etmeden dinlenerek ambulansı bekleyin.',
     ],
-    neverDoList: [
-      'Bilinci kapalı kişiye kesinlikle su, kolonya veya ilaç vermeyin.',
-      'Yumuşak yatak üzerinde kalp masajı yapmayın; düz ve sert zemine alın.',
-    ],
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/2',
-        heading: 'Bilinç Kontrolü ve 112 Çağrısı',
-        subtitle: 'Yanıt ve normal solunum yoksa vakit kaybetmeden 112 ve şok cihazı (OED) isteyin.',
-        imageUrl: '/images/radyoloji-lab.webp',
-      },
-      {
-        timeLabel: 'Adım 2/2',
-        heading: 'Göğüs Ortasına Dakikada 110 Ritmik Bası',
-        subtitle: 'Dirsekleri kırmadan 5 cm derinlikte kesintisiz kalp masajı uygulayın.',
-        imageUrl: '/images/yesil-alan.webp',
-      },
-    ],
+    importantWarning:
+      'Kalp krizi şüphesinde asla kendi aracınızla yola çıkmayın; hemen 112’yi arayıp dinlenerek ambulansı bekleyin.',
+    videoSlides: [],
   },
   {
-    id: 'g-8',
-    slug: 'heimlich-manevrasi',
-    qrCodeLabel: 'QR-ILKYARDIM-HML',
-    category: 'ilk-yardim',
+    id: 'v-6',
+    slug: 'inme-belirtileri',
+    shortLabel: 'İnme (Felç)',
+    qrCodeLabel: 'QR-ACIL-006',
+    category: 'acil-durumlar',
     triageTone: 'red',
-    title: 'Boğulma ve Heimlich Manevrası',
-    locationLabel: 'İlk Yardım',
-    durationLabel: '5 Sırt Vuruşu + 5 Karın Basısı',
-    imageUrl: '/images/yesil-alan.webp',
-    imageAlt: 'Acil ilk yardım sağlık uzmanı',
+    title: 'İnme (Felç) Belirtileri ve İlk Yardım',
+    locationLabel: 'Kırmızı Alan • Nörolojik Acil',
+    durationLabel: '00:45',
+    imageUrl: '/images/posters/inme-belirtileri.webp',
+    imageAlt: 'İnme ve felç belirtilerini anlatan sağlık uzmanı',
+    videoUrl: '/videos/inme-belirtileri.mp4',
     summary:
-      'Soluk borusuna yabancı cisim kaçması sonucu konuşamayan, öksüremeyen ve nefes alamayan kişide hayat kurtaran müdahaledir.',
+      'Yüzde kayma, kol/bacakta tek taraflı güçsüzlük ve konuşma bozukluğunda zaman kaybetmeden yapılması gerekenleri açıklar.',
     audioScript:
-      'Kişi nefes alamıyor, ses çıkaramıyor ve ellerini boğazına götürüyorsa tam tıkanma vardır. Önce kişiyi öne doğru eğin ve iki kürek kemiğinin arasına elinizin topuğuyla beş kez kuvvetlice vurun. Cisim çıkmadıysa arkasına geçip sarılın. Bir elinizi yumruk yapıp göbek deliğinin hemen üstüne yerleştirin. Diğer elinizle yumruğunuzu kavrayıp içe ve yukarı doğru beş kez kuvvetlice çekin. Cisim çıkana kadar beş sırt vuruşu ve beş karın basısına devam edin.',
+      'İnme, beyne giden kan akışının bozulmasıyla aniden gelişir. Yüzde kayma, tek taraflı kol ya da bacakta güçsüzlük, konuşma bozukluğu, ani görme veya denge kaybı başlıca belirtilerdir. Geçmesini beklemeden hemen 112 aranmalı, belirtilerin başladığı saat not edilmeli ve yutma zorluğu riski nedeniyle hastaya kesinlikle su, yiyecek veya ilaç verilmemelidir.',
     steps: [
-      'Kişi ses çıkaramıyor ve öksüremiyorsa hemen öne eğerek kürek kemikleri arasına 5 kez sertçe vurun.',
-      'Arkasına geçip yumruğunuzu göbek deliği ile göğüs kemiği arasına yerleştirin.',
-      'Diğer elinizle yumruğunuzu kavrayıp içe ve yukarı doğru 5 kez güçlü bası yapın.',
-      '1 yaş altı bebeklerde karın basısı yapılmaz; 5 sırt vuruşu ve 5 göğüs basısı uygulanır.',
+      'Yüzde kayma, tek taraflı kol/bacak güçsüzlüğü ve konuşma bozukluğunu hemen kontrol edin.',
+      'Belirtilerin kendiliğinden geçmesini beklemeden derhal 112’yi arayın.',
+      'Tedavi planlaması için şikayetlerin başladığı tam saati mutlaka not edin.',
+      'Yutma güçlüğü riski nedeniyle hastaya ağızdan su, yiyecek veya ilaç kesinlikle vermeyin.',
     ],
-    neverDoList: [
-      'Boğazda görünmeyen cismi parmakla körlemesine çıkarmaya çalışmayın.',
-      'Öksürebilen kişiye sırttan vurmayın; öksürmeye teşvik edin.',
-    ],
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/2',
-        heading: 'Kürek Kemikleri Arasına 5 Vuruş',
-        subtitle: 'Gövdeyi öne eğerek el topuğuyla süpürür tarzda 5 kez vurun.',
-        imageUrl: '/images/yesil-alan.webp',
-      },
-      {
-        timeLabel: 'Adım 2/2',
-        heading: 'Göbek Üstüne İçe ve Yukarı 5 Heimlich Basısı',
-        subtitle: 'Diyaframı yukarı iterek yabancı cismin dışarı atılmasını sağlayın.',
-        imageUrl: '/images/ilk-yardim-kit.webp',
-      },
-    ],
+    importantWarning:
+      'Belirtiler kısa sürede düzelse bile mutlaka acil servise başvurun; hastaya ağızdan su veya ilaç vermeyin.',
+    videoSlides: [],
   },
   {
-    id: 'g-9',
-    slug: 'kanama-ve-yanik',
-    qrCodeLabel: 'QR-ILKYARDIM-KNM',
-    category: 'ilk-yardim',
+    id: 'v-7',
+    slug: 'bayilma-ve-koma',
+    shortLabel: 'Bayılma & Koma',
+    qrCodeLabel: 'QR-ACIL-007',
+    category: 'acil-durumlar',
+    triageTone: 'red',
+    hasCprMetronome: true,
+    title: 'Koma ve Bayılma Durumlarında İlk Yardım',
+    locationLabel: 'Acil İlk Yardım Rehberi',
+    durationLabel: '01:02',
+    imageUrl: '/images/posters/bayilma-ve-koma.webp',
+    imageAlt: 'Bayılma ve bilinç kaybında ilk yardım adımlarını anlatan uzman',
+    videoUrl: '/videos/bayilma-ve-koma.mp4',
+    summary:
+      'Ani bilinç kaybı ve bayılmada çevre güvenliği, solunum kontrolü, yan güvenli pozisyon ve 112 çağrısı adımlarını anlatır.',
+    audioScript:
+      'Kişi aniden bayıldığında önce çevre güvenliğini sağlayın, seslenerek ve omuzlarına dokunarak bilincini kontrol edin. Tepki yoksa hemen 112’yi arayın ve solunumu değerlendirin; normal solunum varsa yan güvenli pozisyona alın, solunum yoksa kalp masajına başlayın. Bayılan kişiye kesinlikle su veya ilaç vermeyin, yüzüne su dökmeyin.',
+    steps: [
+      'Çevre güvenliğini sağlayın; omuzlarına hafifçe dokunup seslenerek bilinç kontrolü yapın.',
+      'Yanıt yoksa vakit kaybetmeden 112 Acil Çağrı Merkezi’ni arayın.',
+      'Normal solunum varsa ve travma şüphesi yoksa hastayı yan güvenli pozisyona alın.',
+      'Normal solunum yoksa 112 yönlendirmesiyle derhal kalp masajına başlayın.',
+      'Hastaya ağızdan hiçbir şey vermeyin ve yüzüne su dökmeyin.',
+    ],
+    importantWarning:
+      'Bilinci kapalı kişiye kesinlikle su, kolonya veya ilaç vermeyin; uyandırmak için sarsmayın.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-8',
+    slug: 'yanik-ilk-yardim',
+    shortLabel: 'Yanık İlk Yardım',
+    qrCodeLabel: 'QR-ACIL-008',
+    category: 'acil-durumlar',
     triageTone: 'amber',
-    title: 'Kanama ve Yanık Müdahalesi',
-    locationLabel: 'İlk Yardım',
-    durationLabel: 'Temel Travma İlk Yardımı',
-    imageUrl: '/images/taburcu-eczane.webp',
-    imageAlt: 'Tıbbi ilk yardım ve tedavi malzemeleri',
+    title: 'Yanıklarda Doğru İlk Yardım',
+    locationLabel: 'Travma ve İlk Yardım',
+    durationLabel: '00:50',
+    imageUrl: '/images/posters/yanik-ilk-yardim.webp',
+    imageAlt: 'Yanıklarda soğutma ve koruma ilk yardımını anlatan sağlık personeli',
+    videoUrl: '/videos/yanik-ilk-yardim.mp4',
     summary:
-      'Kesici yaralanmalarda doğrudan bası ile kanama kontrolü ve sıcak yanıklarında 20 dakika serin su uygulaması.',
+      'Yanık anında 15–20 dakika akan suyla soğutma, takıları çıkarma ve kaçınılması gereken yanlış uygulamaları özetler.',
     audioScript:
-      'Şiddetli kanamada yara üzerine temiz bir bezle doğrudan ve kesintisiz baskı uygulayın. İlk bez kanla dolarsa yerinden kaldırmayın, üzerine ikinci bir temiz bez koyarak bastırmaya devam edin. Sıcak su veya alev yanıklarında ise yanan bölgeyi derhal tazyiksiz serin musluk suyu altında yirmi dakika tutun, yüzük ve saat gibi takıları şişlik oluşmadan çıkarın.',
+      'Önce kişiyi yanık kaynağından uzaklaştırın ve yüzük, saat gibi takıları şişlik oluşmadan çıkarın. Yanık alanını en az 15 ila 20 dakika oda sıcaklığındaki temiz akan su altında tutun. Yanığa kesinlikle buz koymayın; diş macunu, yoğurt, salça veya yağ sürmeyin, su toplamış kabarcıkları patlatmayın ve temiz nemli bezle örtün.',
     steps: [
-      'Kanayan bölgeye temiz bir bezle aralıksız doğrudan baskı uygulayın; ilk bezi asla kaldırmayın.',
-      'Kırık şüphesi yoksa kanayan kol veya bacağı kalp seviyesinin üzerine kaldırın.',
-      'Yanıklarda bölgeyi buzlu olmayan serin çeşme suyu altında 15-20 dakika soğutun.',
-      'Yanık üzerindeki su dolu kabarcıkları patlatmayın; diş macunu veya yoğurt sürmeyin.',
+      'Kişiyi yanık kaynağından uzaklaştırın; şişlik gelişmeden yüzük ve saat gibi takıları çıkarın.',
+      'Yanık bölgesini 15–20 dakika oda sıcaklığında temiz akan su altında soğutun.',
+      'Buz koymayın; diş macunu, yoğurt, salça veya krem kesinlikle sürmeyin.',
+      'Su dolu kabarcıkları patlatmayın ve yapışmış kıyafetleri çekiştirmeyin.',
+      'Bölgeyi temiz, nemli ve yapışmayan steril bir bezle örtüp sağlık kuruluşuna başvurun.',
     ],
-    neverDoList: [
-      'Yaraya saplanmış bıçak, cam veya yabancı cismi kesinlikle çekip çıkarmayın.',
-      'Yanık bölgesine buz, diş macunu, yoğurt veya salça sürmeyin.',
-    ],
-    videoSlides: [
-      {
-        timeLabel: 'Kanama Kontrolü',
-        heading: 'Temiz Bezle Kesintisiz Doğrudan Bası',
-        subtitle: 'Pıhtıyı bozmamak için ilk bezi kaldırmadan üzerine ikinci bez ekleyin.',
-        imageUrl: '/images/ilk-yardim-kit.webp',
-      },
-      {
-        timeLabel: 'Yanık İlk Yardımı',
-        heading: '20 Dakika Serin Musluk Suyu',
-        subtitle: 'Takıları erkenden çıkarın ve temiz nemli bezle örterek acile başvurun.',
-        imageUrl: '/images/taburcu-eczane.webp',
-      },
-    ],
+    importantWarning:
+      'Yüz, el, eklem, elektrik veya kimyasal yanıklarda vakit kaybetmeden 112’yi arayın veya acile başvurun.',
+    videoSlides: [],
   },
   {
-    id: 'g-10',
-    slug: 'kaygi-ve-panik',
-    qrCodeLabel: 'QR-ILKYARDIM-PNK',
-    category: 'ilk-yardim',
+    id: 'v-9',
+    slug: 'kirik-ve-cikik',
+    shortLabel: 'Kırık ve Çıkık',
+    qrCodeLabel: 'QR-ACIL-009',
+    category: 'acil-durumlar',
+    triageTone: 'amber',
+    title: 'Kırık ve Çıkık Şüphesinde İlk Yardım',
+    locationLabel: 'Travma ve Ortopedik Acil',
+    durationLabel: '00:56',
+    imageUrl: '/images/posters/kirik-ve-cikik.webp',
+    imageAlt: 'Kırık ve çıkıklarda sabitleme ilk yardımını anlatan uzman',
+    videoUrl: '/videos/kirik-ve-cikik.mp4',
+    summary:
+      'Düşme ve darbe sonrası kırık/çıkık şüphesinde bölgeyi hareket ettirmeden sabitleme ve soğuk uygulama kurallarını açıklar.',
+    audioScript:
+      'Kırık veya çıkık şüphesi olan bölgeyi kesinlikle hareket ettirmeyin ve kemiği yerine oturtmaya çalışmayın. Yaralı bölgeyi bulunduğu pozisyonda sert bir destekle sabitleyin. Buzu doğrudan cilde değdirmeden bez üzerinden soğuk uygulama yapın; şekil bozukluğu, uyuşma veya boyun-sırt travması varsa hastayı kıpırdatmadan 112’yi arayın.',
+    steps: [
+      'Şüpheli bölgeyi hareket ettirmeyin ve çıkan ya da eğrilen kemiği düzeltmeye çalışmayın.',
+      'Yaralı uzvu bulunduğu pozisyonda karton veya tahta destekle sabitleyin.',
+      'Şişliği azaltmak için buzu bez arasına sararak soğuk uygulama yapın.',
+      'Açık yara varsa temiz bir bezle nazikçe kapatın.',
+    ],
+    importantWarning:
+      'Şekil bozukluğu, morarma, uyuşma veya boyun/sırt yaralanması varsa hastayı hiç kıpırdatmadan 112’yi arayın.',
+    videoSlides: [],
+  },
+
+  /* 3. SIK GÖRÜLEN ŞİKAYETLER (4 VİDEO) */
+  {
+    id: 'v-10',
+    slug: 'yuksek-dusuk-tansiyon',
+    shortLabel: 'Tansiyon Rehberi',
+    qrCodeLabel: 'QR-ACIL-010',
+    category: 'sik-sikayetler',
+    triageTone: 'amber',
+    title: 'Yüksek ve Düşük Tansiyon Yönetimi',
+    locationLabel: 'Klinik Hasta Eğitimi',
+    durationLabel: '01:01',
+    imageUrl: '/images/posters/yuksek-dusuk-tansiyon.webp',
+    imageAlt: 'Yüksek ve düşük tansiyonda doğru müdahaleyi anlatan sağlık personeli',
+    videoUrl: '/videos/yuksek-dusuk-tansiyon.mp4',
+    summary:
+      'Yüksek (140/90+) ve düşük (90/60 altı) tansiyon belirtilerini, evde doğru ilk adımları ve 112 gerektiren acil durumları açıklar.',
+    audioScript:
+      'İdeal tansiyon 120’ye 80’dir; 140’a 90 üzeri yüksek, 90’a 60 altı ise düşük tansiyondur. Tansiyon yükseldiğinde sessiz bir yerde oturun, yalnızca doktorunuzun verdiği ilacı alın; limonlu su veya sirke içmeyin. Tansiyon düştüğünde sırt üstü uzanıp ayaklarınızı 30 santimetre kaldırın. Göğüs sıkışması veya konuşma bozukluğu varsa hemen 112’yi arayın.',
+    steps: [
+      'Tansiyon yükseldiğinde sessiz bir yerde oturun, yakalarınızı gevşetin ve doktorunuzun verdiği ilacı alın.',
+      'Limonlu su, sarımsak, sirke veya bitkisel karışımlar kesinlikle kullanmayın.',
+      'Tansiyon düştüğünde sırt üstü uzanıp ayaklarınızı 30 cm yukarı kaldırın.',
+      'Sabah ve akşam dinlenmiş halde ölçüm yapın; ilaçlarınızı hekime danışmadan bırakmayın.',
+    ],
+    importantWarning:
+      'Göğüs sıkışması, sol kola vuran ağrı, konuşma bozukluğu veya yüzde kayma eşlik ediyorsa hemen 112’yi arayın.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-11',
+    slug: 'bas-agrisi-vertigo',
+    shortLabel: 'Baş Ağrısı & Vertigo',
+    qrCodeLabel: 'QR-ACIL-011',
+    category: 'sik-sikayetler',
+    triageTone: 'teal',
+    title: 'Baş Ağrısı, Migren ve Vertigo Farkları',
+    locationLabel: 'Poliklinik ve Acil Bilgilendirme',
+    durationLabel: '00:55',
+    imageUrl: '/images/posters/bas-agrisi-vertigo.webp',
+    imageAlt: 'Gerilim tipi baş ağrısı, migren ve vertigo farklarını anlatan uzman',
+    videoUrl: '/videos/bas-agrisi-vertigo.mp4',
+    summary:
+      'Sık karıştırılan gerilim tipi baş ağrısı, migren ve baş dönmesi (vertigo) belirtilerini ayırt etme ve doğru dinlenme adımlarını anlatır.',
+    audioScript:
+      'Gerilim tipi baş ağrısı başı bant gibi sıkar; dinlenmek genellikle yeterlidir. Migren tek taraflı zonklayıcıdır, ışık ve ses hassasiyeti yapar; karanlık ve sessiz odada istirahat edilmelidir. Vertigo ise iç kulak kaynaklı baş dönmesidir; ani hareket etmeden sırt üstü uzanıp gözlerinizi kapatın. Konuşma bozukluğu veya güçsüzlük varsa hemen acile başvurun.',
+    steps: [
+      'Bant tarzı gerilim baş ağrısında sakin ortamda dinlenin.',
+      'Işık ve ses hassasiyetli migren atağında karanlık, sessiz odada dinlenip reçeteli ilacınızı alın.',
+      'Etrafın döndüğü vertigo atağında ani baş hareketlerinden kaçınıp uzanın.',
+      'Her baş ağrısını doğrudan tansiyona bağlamadan eşlik eden bulguları izleyin.',
+    ],
+    importantWarning:
+      'Baş ağrısı veya baş dönmesine konuşma bozukluğu, yüzde kayma, çift görme ya da bayılma eşlik ediyorsa acile başvurun.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-12',
+    slug: 'panik-atak',
+    shortLabel: 'Panik Atak',
+    qrCodeLabel: 'QR-ACIL-012',
+    category: 'sik-sikayetler',
     triageTone: 'green',
     hasBreathingPacer: true,
-    title: 'Kaygı ve Panik Kontrolü',
-    locationLabel: 'İlk Yardım',
-    durationLabel: '01:20 Nefes Rehberi',
-    imageUrl: '/images/yesil-alan.webp',
-    imageAlt: 'Hastaya sakinleştirici nefes egzersizi yaptıran sağlık uzmanı',
+    title: 'Panik Atağı Yönetmek: 3 Temel Adım',
+    locationLabel: 'Sakinleşme ve Nefes Rehberi',
+    durationLabel: '00:59',
+    imageUrl: '/images/posters/panik-atak.webp',
+    imageAlt: 'Panik atak anında nefes ve odaklanma adımlarını anlatan sağlık personeli',
+    videoUrl: '/videos/panik-atak.mp4',
     summary:
-      'Yoğun kaygı, çarpıntı ve panik anında nefesi düzenleyerek kalp hızını sakinleştiren adım adım rehber.',
+      'Panik atak sırasında gelişen çarpıntı ve nefes darlığını güvenli oturuş, yavaş nefes ve çevresel odaklanma ile kontrol altına almayı öğretir.',
     audioScript:
-      'Şu an güvendesiniz. Lütfen omuzlarınızı gevşetin ve sadece sesime odaklanın. Burnunuzdan dört saniye boyunca derin ve sakin bir nefes alın. Şimdi bir mumu yavaşça üfler gibi ağzınızdan sekiz saniyede nefesinizi bırakın. Göğüs ağrısı kolunuza veya çenenize yayılıyorsa derhal Kırmızı Alan görevlisine haber veriniz.',
+      'Yaşadığınız çarpıntı ve nefes darlığı vücudunuzun geçici bir alarm tepkisidir. Güvenli bir yere oturun ve hızlı nefes almaktan kaçının. Burnunuzdan yavaşça nefes alın, kısa süre tutup ağzınızdan uzun sürede verin. Omuzlarınızı gevşetin ve çevrenizdeki nesnelere, renklere ve seslere odaklanın.',
     steps: [
-      'Dik ama rahat bir pozisyonda oturun ve omuzlarınızı serbest bırakın.',
-      'Burnunuzdan 4 saniye boyunca yavaş ve derin nefes alın.',
-      'Ağzınızdan 8 saniye boyunca yavaşça nefesinizi verin.',
-      'Şikayetiniz geçmez veya göğüs baskısı eşlik ederse hemen hemşireye bildiriniz.',
+      'Güvenli ve ferah bir yere oturun; hemen ayağa kalkmak için acele etmeyin.',
+      'Uyuşmayı artıran hızlı nefesten kaçının; burnunuzdan yavaşça alıp ağzınızdan uzun sürede verin.',
+      'Dikkatinizi çevrenizdeki nesnelere, renklere ve seslere yönlendirin.',
+      'Omuzlarınızı ve çenenizi gevşeterek kas gerginliğini azaltın.',
     ],
-    videoSlides: [
-      {
-        timeLabel: 'Adım 1/3',
-        heading: 'Şu An Güvendesiniz',
-        subtitle: 'Omuzlarınızı gevşetin ve yalnızca nefes alışverişinize odaklanın.',
-        imageUrl: '/images/yesil-alan.webp',
-      },
-      {
-        timeLabel: 'Adım 2/3',
-        heading: '4 Saniye Burnunuzdan Derin Nefes Alın',
-        subtitle: 'Burnunuzdan 4 saniye boyunca sakin ve derin bir nefes çekin.',
-        imageUrl: '/images/triyaj.webp',
-      },
-      {
-        timeLabel: 'Adım 3/3',
-        heading: '8 Saniyede Yavaşça Nefesinizi Bırakın',
-        subtitle: 'Bir mumu üfler gibi 8 saniyede nefesinizi yavaşça verin.',
-        imageUrl: '/images/acil-giris.webp',
-      },
+    importantWarning:
+      'Göğüs ağrısı veya baygınlık hissini ilk kez yaşıyorsanız mutlaka sağlık personeline muayene olun.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-13',
+    slug: 'bulanti-ve-kusma',
+    shortLabel: 'Bulantı ve Kusma',
+    qrCodeLabel: 'QR-ACIL-013',
+    category: 'sik-sikayetler',
+    triageTone: 'teal',
+    title: 'Bulantı ve Kusmada Yapılması Gerekenler',
+    locationLabel: 'Müşahede ve Evde Bakım',
+    durationLabel: '01:02',
+    imageUrl: '/images/posters/bulanti-ve-kusma.webp',
+    imageAlt: 'Bulantı ve kusmada sıvı alımı ve beslenmeyi anlatan sağlık uzmanı',
+    videoUrl: '/videos/bulanti-ve-kusma.mp4',
+    summary:
+      'Kusma sonrası mideyi dinlendirme, yudum yudum sıvı alımı, hafif beslenme ve acil başvuru gerektiren uyarı işaretlerini açıklar.',
+    audioScript:
+      'Kusma sonrasında hemen katı gıda yemeyin, suyu küçük yudumlarla dengeli şekilde alın. Mide yatıştığında haşlanmış patates, pirinç, muz veya sade tost gibi hafif besinler seçin ve hekime danışmadan ilaç kullanmayın. Yüksek ateş, ense sertliği, kanlı kusma veya 24 saati aşan kusmada derhal acile başvurun.',
+    steps: [
+      'Kusma sonrası hemen katı gıda tüketmeyip mideyi dinlendirin.',
+      'Sıvı kaybını önlemek için suyu küçük yudumlarla yavaşça için.',
+      'Mide rahatladığında haşlanmış patates, pirinç, muz gibi hafif gıdalar tüketin.',
+      'Hekime danışmadan kendi başınıza bulantı ilacı almayın.',
     ],
+    importantWarning:
+      'Yüksek ateş, ense sertliği, kanlı/kahve telvesi kusma veya 24 saati aşan kusmada derhal acile başvurun.',
+    videoSlides: [],
+  },
+
+  /* 4. SİNDİRİM, SIVI VE GÜNLÜK SAĞLIK (4 VİDEO) */
+  {
+    id: 'v-14',
+    slug: 'mide-mikrobu',
+    shortLabel: 'Mide Mikrobu',
+    qrCodeLabel: 'QR-ACIL-014',
+    category: 'gunluk-saglik',
+    triageTone: 'green',
+    title: 'Gastroenterit (Mide Mikrobu) Rehberi',
+    locationLabel: 'Enfeksiyon ve Beslenme Rehberi',
+    durationLabel: '00:43',
+    imageUrl: '/images/posters/mide-mikrobu.webp',
+    imageAlt: 'Gastroenterit ve sıvı takviyesini anlatan sağlık personeli',
+    videoUrl: '/videos/mide-mikrobu.mp4',
+    summary:
+      'İshal, bulantı ve karın kramplarıyla seyreden mide mikrobunda sıvı kaybını önleme ve hijyen kurallarını anlatır.',
+    audioScript:
+      'Gastroenterit mide ve bağırsakların iltihaplanmasıdır; ishal, kusma ve karın krampları yapar ve en önemli risk sıvı kaybıdır. Bol sıvı takviyesi ve hafif gıdalarla beslenin; el hijyenine ve gıdaları iyi yıkamaya özen gösterin. Ağız kuruluğu, az idrar veya baş dönmesi varsa doktora başvurun.',
+    steps: [
+      'Sıvı kaybını önlemek için gün boyu düzenli sıvı takviyesi alın.',
+      'Sindirim sistemini yormayan yağsız ve hafif gıdalar tüketin.',
+      'El hijyenine özen gösterin; sebze ve meyveleri bol suyla yıkayın.',
+      'Pişmiş gıdaları oda sıcaklığında uzun süre bekletmeyin.',
+    ],
+    importantWarning:
+      'Şiddetli ağız kuruluğu, idrar azalması veya baş dönmesi gibi sıvı kaybı belirtilerinde hekime başvurun.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-15',
+    slug: 'sivi-kaybi',
+    shortLabel: 'Sıvı Kaybı',
+    qrCodeLabel: 'QR-ACIL-015',
+    category: 'gunluk-saglik',
+    triageTone: 'green',
+    title: 'Sıvı Kaybı ve Dehidrasyonu Önleme',
+    locationLabel: 'Genel Sağlık Rehberi',
+    durationLabel: '00:51',
+    imageUrl: '/images/posters/sivi-kaybi.webp',
+    imageAlt: 'Vücutta sıvı kaybı belirtilerini ve su tüketimini anlatan uzman',
+    videoUrl: '/videos/sivi-kaybi.mp4',
+    summary:
+      'Dehidrasyonun erken belirtilerini ve ateş, ishal veya sıcak havalarda doğru su ve mineral dengesini koruma yollarını açıklar.',
+    audioScript:
+      'Ağız kuruluğu, koyu idrar, baş ağrısı ve halsizlik sıvı kaybının erken belirtileridir. Susama hissini beklemeden düzenli su için; çay ve kahvenin suyun yerini tutmadığını unutmayın. Ateş, ishal ve sıcak havalarda su tüketiminizi artırın, ayran veya maden suyuyla mineral dengesini destekleyin.',
+    steps: [
+      'Susama hissini beklemeden gün boyu düzenli su için.',
+      'Çay ve kahvenin suyun yerini tutmadığını unutmayın.',
+      'İdrar renginizi takip edin; maden suyu veya ayranla mineral desteği sağlayın.',
+      'Ateş, ishal ve sıcak havalarda su tüketiminizi artırın.',
+    ],
+    importantWarning:
+      'Kas krampları, çarpıntı, şiddetli baş dönmesi veya bayılma hissi gelişirse tıbbi destek alın.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-16',
+    slug: 'kabizlik-yonetimi',
+    shortLabel: 'Kabızlık Çözümü',
+    qrCodeLabel: 'QR-ACIL-016',
+    category: 'gunluk-saglik',
+    triageTone: 'green',
+    title: 'Kabızlık Nedenleri ve Pratik Çözümler',
+    locationLabel: 'Sindirim Sağlığı Rehberi',
+    durationLabel: '01:03',
+    imageUrl: '/images/posters/kabizlik-yonetimi.webp',
+    imageAlt: 'Kabızlıkta su, lif ve hareket önerilerini anlatan uzman',
+    videoUrl: '/videos/kabizlik-yonetimi.mp4',
+    summary:
+      'Günlük su ve lif tüketimi, yürüyüş ve doğru tuvalet alışkanlıklarıyla kabızlığı giderme yollarını ve uyarı işaretlerini anlatır.',
+    audioScript:
+      'Günde en az 2 litre su içmek, sabah ılık su tüketmek, lifli gıdaları artırmak ve düzenli yürüyüş yapmak bağırsak hareketlerini destekler. Tuvalet ihtiyacını ertelemeyin, aşırı ıkınmayın. Dışkıda kan, kilo kaybı veya kansızlık varsa vakit kaybetmeden doktora başvurun.',
+    steps: [
+      'Günde en az 2 litre su için ve güne ılık suyla başlayın.',
+      'Lifli sebze, meyve ve tam tahılları artırıp düzenli yürüyüş yapın.',
+      'Tuvalet ihtiyacınızı ertelemeyin ve tuvalette aşırı ıkınmayın.',
+      'Doktor önerisi olmadan uzun süreli müshil kullanmayın.',
+    ],
+    importantWarning:
+      'Dışkıda kan, açıklanamayan kilo kaybı veya şiddetli karın ağrısı varsa derhal hekime başvurun.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-17',
+    slug: 'adet-sancisi',
+    shortLabel: 'Adet Sancısı',
+    qrCodeLabel: 'QR-ACIL-017',
+    category: 'gunluk-saglik',
+    triageTone: 'teal',
+    title: 'Adet Sancısını Hafifletme Rehberi',
+    locationLabel: 'Kadın Sağlığı ve Ağrı Yönetimi',
+    durationLabel: '01:05',
+    imageUrl: '/images/posters/adet-sancisi.webp',
+    imageAlt: 'Adet sancısında evde güvenli rahatlama adımlarını anlatan sağlık uzmanı',
+    videoUrl: '/videos/adet-sancisi.mp4',
+    summary:
+      'Adet sancısını hafifletmek için ılık uygulama, dinlenme, su tüketimi ve acil başvuru gerektiren durumları açıklar.',
+    audioScript:
+      'Adet sancısını azaltmak için sakin bir ortamda dinlenin, karın ve bel bölgenize ılık su torbası veya sıcak havlu uygulayın. Hafif yürüyüş ve nefes egzersizleri gerginliği azaltır; bol su için ve kontrolsüz ağrı kesici kullanmaktan kaçının. Baygınlık, aşırı kanama veya yüksek ateş eşlik ederse hemen sağlık kuruluşuna başvurun.',
+    steps: [
+      'Dinlenin; karın ve bel bölgenize ılık su torbası veya sıcak havlu uygulayın.',
+      'Kas gerginliğini azaltmak için hafif yürüyüş ve nefes egzersizleri yapın.',
+      'Bol su için ve aşırı yağlı gıdalardan kaçının.',
+      'Hekime danışmadan kontrolsüz ağrı kesici kullanmayın.',
+    ],
+    importantWarning:
+      'Şiddetli ağrıya baygınlık, aşırı kanama, yüksek ateş veya durmayan kusma eşlik ederse acile başvurun.',
+    videoSlides: [],
   },
 ];
 
 export const DEFAULT_ALERTS: UrgentAlert[] = [
   {
     id: 'al-1',
-    title: 'ÖNEMLİ ACİL SERVİS UYARISI',
+    title: 'ACİL SERVİS UYARISI',
     message:
-      'Göğüs ağrısı, nefes darlığı, bilinç kaybı veya şiddetli kanama varsa sıra beklemeden doğrudan Kırmızı Alana geçiniz.',
+      'Göğüs ağrısı, nefes darlığı, bilinç kaybı veya ağır kanama varsa sıra beklemeden Kırmızı Alana geçiniz.',
     severity: 'critical',
     targetSlug: 'all',
     active: true,
@@ -501,36 +569,17 @@ interface AciloraContextValue extends PlatformState {
 
 const AciloraContext = createContext<AciloraContextValue | null>(null);
 
-const LEGACY_VERBOSE_TITLES = new Set([
-  'Acil Servis Ana Giriş — Tüm Süreç Rehberi',
-  'Triyaj ve İlk Değerlendirme Bankosu',
-  'Kırmızı Alan ve Resüsitasyon Girişi',
-  'Sarı Alan Muayene, Kan Alma ve Müşahede',
-  'Yeşil Alan Ayaktan Muayene Polikliniği',
-  'Taburculuk, Epikriz ve Nöbetçi Eczane Rehberi',
-  'İlk Yardım: Kalp Durması ve Kalp Masajı (CPR)',
-  'İlk Yardım: Boğulma ve Heimlich Manevrası',
-  'İlk Yardım: Şiddetli Kanama ve Yanık Müdahalesi',
-]);
-
-function enrichGuidesWithDefaults(items: GuideItem[]): GuideItem[] {
-  const mapped = items.map((item) => {
-    const def = DEFAULT_GUIDES.find((d) => d.slug === item.slug || d.id === item.id);
-    if (!def) return item;
-    const isUnmodifiedLegacyTitle = LEGACY_VERBOSE_TITLES.has(item.title);
-    return {
-      ...item,
-      title: isUnmodifiedLegacyTitle ? def.title : item.title,
-      locationLabel: isUnmodifiedLegacyTitle ? def.locationLabel : item.locationLabel,
-      blindDirection: item.blindDirection ?? def.blindDirection,
-      hasBreathingPacer: item.hasBreathingPacer ?? def.hasBreathingPacer,
-    };
-  });
-  const panicDef = DEFAULT_GUIDES.find((d) => d.slug === 'kaygi-ve-panik');
-  if (panicDef && !mapped.some((m) => m.slug === 'kaygi-ve-panik')) {
-    mapped.push(panicDef);
+function normalizeCategory(raw: string): GuideCategory {
+  if (
+    raw === 'acil-surec' ||
+    raw === 'acil-durumlar' ||
+    raw === 'sik-sikayetler' ||
+    raw === 'gunluk-saglik'
+  ) {
+    return raw;
   }
-  return mapped;
+  if (raw === 'ilk-yardim') return 'acil-durumlar';
+  return 'acil-surec';
 }
 
 function loadInitialState(): PlatformState {
@@ -539,9 +588,12 @@ function loadInitialState(): PlatformState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PlatformState>;
-      if (Array.isArray(parsed.guides)) {
+      if (Array.isArray(parsed.guides) && parsed.guides.length > 0) {
         return {
-          guides: enrichGuidesWithDefaults(parsed.guides),
+          guides: parsed.guides.map((g) => ({
+            ...g,
+            category: normalizeCategory(g.category),
+          })),
           alerts: Array.isArray(parsed.alerts) ? parsed.alerts : DEFAULT_ALERTS,
           highLegibility: Boolean(parsed.highLegibility) || sys.prefersHighContrast,
           blindAssistMode:
@@ -572,7 +624,6 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   }, [state]);
 
-  // Listen for OS accessibility changes + VoiceOver/TalkBack synthetic activation clicks
   useEffect(() => {
     const contrastMq = window.matchMedia?.('(prefers-contrast: more)');
     const onContrastChange = (ev: MediaQueryListEvent) => {
@@ -582,7 +633,6 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     contrastMq?.addEventListener?.('change', onContrastChange);
 
-    // Detect VoiceOver / TalkBack synthetic activation (click with detail === 0 without prior keyboard press)
     let recentKeyboard = false;
     const onKeyDown = () => {
       recentKeyboard = true;
@@ -610,7 +660,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if ('BroadcastChannel' in window) {
       channel = new BroadcastChannel(CHANNEL_NAME);
       channel.onmessage = (ev) => {
-        if (ev.data && ev.data.type === 'SYNC_STATE_V2') {
+        if (ev.data && ev.data.type === 'SYNC_STATE_V3') {
           setState(ev.data.payload);
         }
       };
@@ -619,14 +669,16 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   useEffect(() => {
-    // Hydrate from server state so any phone scanning QR sees latest media & alerts
     fetch('/api/state')
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.guides)) {
+        if (data && Array.isArray(data.guides) && data.guides.length > 0) {
           setState((prev) => ({
             ...prev,
-            guides: enrichGuidesWithDefaults(data.guides),
+            guides: data.guides.map((g: GuideItem) => ({
+              ...g,
+              category: normalizeCategory(g.category),
+            })),
             alerts: Array.isArray(data.alerts) ? data.alerts : prev.alerts,
           }));
         }
@@ -649,7 +701,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if ('BroadcastChannel' in window) {
         try {
           const ch = new BroadcastChannel(CHANNEL_NAME);
-          ch.postMessage({ type: 'SYNC_STATE_V2', payload: next });
+          ch.postMessage({ type: 'SYNC_STATE_V3', payload: next });
           ch.close();
         } catch {
           // Ignore channel error
@@ -688,10 +740,11 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const clean: GuideItem = {
       ...raw,
       title: sanitizeText(raw.title),
+      shortLabel: raw.shortLabel ? sanitizeText(raw.shortLabel) : '',
       qrCodeLabel: sanitizeText(raw.qrCodeLabel).toUpperCase(),
       locationLabel: sanitizeText(raw.locationLabel),
       durationLabel: sanitizeText(raw.durationLabel),
-      imageUrl: sanitizeMediaRef(raw.imageUrl) || '/images/acil-giris.webp',
+      imageUrl: sanitizeMediaRef(raw.imageUrl) || '/images/posters/triyaj-renkli-alanlar.webp',
       imageAlt: sanitizeText(raw.imageAlt) || sanitizeText(raw.title),
       videoUrl: sanitizeMediaRef(raw.videoUrl),
       audioUrl: sanitizeMediaRef(raw.audioUrl),

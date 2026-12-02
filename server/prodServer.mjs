@@ -41,6 +41,10 @@ const MIME_TYPES = {
   '.webp': 'image/webp',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json',
   '.xml': 'application/xml',
@@ -62,20 +66,47 @@ const server = http.createServer((req, res) => {
     const cleanRel = decodeURIComponent(urlObj.pathname).replace(/^\/+/, '');
     const candidate = path.resolve(distDir, cleanRel);
 
-    if (
-      cleanRel &&
-      candidate.startsWith(distDir) &&
-      fs.existsSync(candidate) &&
-      fs.statSync(candidate).isFile()
-    ) {
-      const ext = path.extname(candidate).toLowerCase();
-      res.statusCode = 200;
-      res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-      if (cleanRel.startsWith('assets/') || cleanRel.startsWith('images/')) {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    if (cleanRel && candidate.startsWith(distDir) && fs.existsSync(candidate)) {
+      const stat = fs.statSync(candidate);
+      if (stat.isFile()) {
+        const ext = path.extname(candidate).toLowerCase();
+        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Accept-Ranges', 'bytes');
+
+        if (
+          cleanRel.startsWith('assets/') ||
+          cleanRel.startsWith('images/') ||
+          cleanRel.startsWith('videos/')
+        ) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+
+        const range = req.headers.range;
+        if (range && (ext === '.mp4' || ext === '.webm' || ext === '.mp3' || ext === '.wav')) {
+          const match = /bytes=(\d*)-(\d*)/.exec(range);
+          if (match) {
+            const start = match[1] ? parseInt(match[1], 10) : 0;
+            const end = match[2] ? parseInt(match[2], 10) : stat.size - 1;
+            if (start >= stat.size || end >= stat.size || start > end) {
+              res.statusCode = 416;
+              res.setHeader('Content-Range', `bytes */${stat.size}`);
+              res.end();
+              return;
+            }
+            res.statusCode = 206;
+            res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`);
+            res.setHeader('Content-Length', String(end - start + 1));
+            fs.createReadStream(candidate, { start, end }).pipe(res);
+            return;
+          }
+        }
+
+        res.statusCode = 200;
+        res.setHeader('Content-Length', String(stat.size));
+        fs.createReadStream(candidate).pipe(res);
+        return;
       }
-      fs.createReadStream(candidate).pipe(res);
-      return;
     }
 
     // SPA fallback
