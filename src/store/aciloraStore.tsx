@@ -53,8 +53,8 @@ export interface UrgentAlert {
   updatedAt: string;
 }
 
-const STORAGE_KEY = 'acilora_mobile_guides_v3';
-const CHANNEL_NAME = 'acilora_mobile_sync_v3';
+const STORAGE_KEY = 'acilora_mobile_guides_v4';
+const CHANNEL_NAME = 'acilora_mobile_sync_v4';
 
 export const DEFAULT_GUIDES: GuideItem[] = [
   /* 1. ACİL SERVİS SÜRECİ VE HASTA GÜVENLİĞİ (4 VİDEO) */
@@ -69,9 +69,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Acil Serviste Triyaj ve Renkli Alanlar',
     locationLabel: 'Acil Servis Giriş ve Triyaj',
     durationLabel: '01:02',
-    imageUrl: '/images/posters/triyaj-renkli-alanlar.webp',
+    imageUrl: '/images/posters/triyaj-renkli-alanlar.webp?v=2',
     imageAlt: 'Acil serviste triyaj ve kırmızı, sarı, yeşil alanları anlatan sağlık personeli',
-    videoUrl: '/videos/triyaj-renkli-alanlar.mp4',
+    videoUrl: '/videos/triyaj-renkli-alanlar.mp4?v=2',
     summary:
       'Acil servislerde hastaların geliş sırasına göre değil tıbbi aciliyet derecesine göre Kırmızı, Sarı ve Yeşil alanlara yönlendirilme sürecini açıklar.',
     blindDirection:
@@ -99,9 +99,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Alerji Güvenliği ve Taburculuk Süreci',
     locationLabel: 'Müşahede ve Taburculuk',
     durationLabel: '01:07',
-    imageUrl: '/images/posters/alerji-guvenligi.webp',
+    imageUrl: '/images/posters/alerji-guvenligi.webp?v=2',
     imageAlt: 'Acil serviste ilaç ve gıda alerjisi güvenliğini anlatan sağlık personeli',
-    videoUrl: '/videos/alerji-guvenligi.mp4',
+    videoUrl: '/videos/alerji-guvenligi.mp4?v=2',
     summary:
       'İlaç ve serum uygulaması öncesi alerji bildirimi, müşahede takibi ve taburculuk sonrası alerji kartı çıkartılması adımlarını anlatır.',
     audioScript:
@@ -127,9 +127,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Hastanede Düşmeleri Önleme Rehberi',
     locationLabel: 'Müşahede ve Yataklı Alanlar',
     durationLabel: '00:49',
-    imageUrl: '/images/posters/dusmeleri-onleme.webp',
+    imageUrl: '/images/posters/dusmeleri-onleme.webp?v=2',
     imageAlt: 'Hastanede düşme riskini önleme kurallarını anlatan hemşire',
-    videoUrl: '/videos/dusmeleri-onleme.mp4',
+    videoUrl: '/videos/dusmeleri-onleme.mp4?v=2',
     summary:
       'Tedavi ve gözlem sırasında düşme riskini önlemek için yataktan güvenli kalkış, çağrı zili kullanımı ve refakat kurallarını açıklar.',
     audioScript:
@@ -154,9 +154,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Aydınlatılmış Onam ve Hasta Hakları',
     locationLabel: 'Hasta Bilgilendirme ve Kayıt',
     durationLabel: '00:51',
-    imageUrl: '/images/posters/aydinlatilmis-onam.webp',
+    imageUrl: '/images/posters/aydinlatilmis-onam.webp?v=2',
     imageAlt: 'Aydınlatılmış onam ve tedavi karar hakkını anlatan hekim',
-    videoUrl: '/videos/aydinlatilmis-onam.mp4',
+    videoUrl: '/videos/aydinlatilmis-onam.mp4?v=2',
     summary:
       'Tıbbi işlem öncesinde hastaların bilgilendirilme, soru sorma, onam verme ve tedaviyi reddetme haklarını açıklar.',
     audioScript:
@@ -184,9 +184,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Kalp Krizi Belirtileri ve Acil Müdahale',
     locationLabel: 'Kırmızı Alan • Kritik Acil',
     durationLabel: '00:54',
-    imageUrl: '/images/posters/kalp-krizi.webp',
+    imageUrl: '/images/posters/kalp-krizi.webp?v=2',
     imageAlt: 'Kalp krizi belirtilerini ve 112 çağrısını anlatan acil servis hekimi',
-    videoUrl: '/videos/kalp-krizi.mp4',
+    videoUrl: '/videos/kalp-krizi.mp4?v=2',
     summary:
       'Göğüste baskı, sol kola/çeneye yayılan ağrı, soğuk terleme ve nefes darlığında saniyeler içinde yapılması gerekenleri anlatır.',
     audioScript:
@@ -211,9 +211,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'İnme (Felç) Belirtileri ve İlk Yardım',
     locationLabel: 'Kırmızı Alan • Nörolojik Acil',
     durationLabel: '00:45',
-    imageUrl: '/images/posters/inme-belirtileri.webp',
+    imageUrl: '/images/posters/inme-belirtileri.webp?v=2',
     imageAlt: 'İnme ve felç belirtilerini anlatan sağlık uzmanı',
-    videoUrl: '/videos/inme-belirtileri.mp4',
+    videoUrl: '/videos/inme-belirtileri.mp4?v=2',
     summary:
       'Yüzde kayma, kol/bacakta tek taraflı güçsüzlük ve konuşma bozukluğunda zaman kaybetmeden yapılması gerekenleri açıklar.',
     audioScript:
@@ -239,9 +239,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Koma ve Bayılma Durumlarında İlk Yardım',
     locationLabel: 'Acil İlk Yardım Rehberi',
     durationLabel: '01:02',
-    imageUrl: '/images/posters/bayilma-ve-koma.webp',
+    imageUrl: '/images/posters/bayilma-ve-koma.webp?v=2',
     imageAlt: 'Bayılma ve bilinç kaybında ilk yardım adımlarını anlatan uzman',
-    videoUrl: '/videos/bayilma-ve-koma.mp4',
+    videoUrl: '/videos/bayilma-ve-koma.mp4?v=2',
     summary:
       'Ani bilinç kaybı ve bayılmada çevre güvenliği, solunum kontrolü, yan güvenli pozisyon ve 112 çağrısı adımlarını anlatır.',
     audioScript:
@@ -267,9 +267,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Yanıklarda Doğru İlk Yardım',
     locationLabel: 'Travma ve İlk Yardım',
     durationLabel: '00:50',
-    imageUrl: '/images/posters/yanik-ilk-yardim.webp',
+    imageUrl: '/images/posters/yanik-ilk-yardim.webp?v=2',
     imageAlt: 'Yanıklarda soğutma ve koruma ilk yardımını anlatan sağlık personeli',
-    videoUrl: '/videos/yanik-ilk-yardim.mp4',
+    videoUrl: '/videos/yanik-ilk-yardim.mp4?v=2',
     summary:
       'Yanık anında 15–20 dakika akan suyla soğutma, takıları çıkarma ve kaçınılması gereken yanlış uygulamaları özetler.',
     audioScript:
@@ -295,9 +295,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Kırık ve Çıkık Şüphesinde İlk Yardım',
     locationLabel: 'Travma ve Ortopedik Acil',
     durationLabel: '00:56',
-    imageUrl: '/images/posters/kirik-ve-cikik.webp',
+    imageUrl: '/images/posters/kirik-ve-cikik.webp?v=2',
     imageAlt: 'Kırık ve çıkıklarda sabitleme ilk yardımını anlatan uzman',
-    videoUrl: '/videos/kirik-ve-cikik.mp4',
+    videoUrl: '/videos/kirik-ve-cikik.mp4?v=2',
     summary:
       'Düşme ve darbe sonrası kırık/çıkık şüphesinde bölgeyi hareket ettirmeden sabitleme ve soğuk uygulama kurallarını açıklar.',
     audioScript:
@@ -324,9 +324,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Yüksek ve Düşük Tansiyon Yönetimi',
     locationLabel: 'Klinik Hasta Eğitimi',
     durationLabel: '01:01',
-    imageUrl: '/images/posters/yuksek-dusuk-tansiyon.webp',
+    imageUrl: '/images/posters/yuksek-dusuk-tansiyon.webp?v=2',
     imageAlt: 'Yüksek ve düşük tansiyonda doğru müdahaleyi anlatan sağlık personeli',
-    videoUrl: '/videos/yuksek-dusuk-tansiyon.mp4',
+    videoUrl: '/videos/yuksek-dusuk-tansiyon.mp4?v=2',
     summary:
       'Yüksek (140/90+) ve düşük (90/60 altı) tansiyon belirtilerini, evde doğru ilk adımları ve 112 gerektiren acil durumları açıklar.',
     audioScript:
@@ -351,9 +351,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Baş Ağrısı, Migren ve Vertigo Farkları',
     locationLabel: 'Poliklinik ve Acil Bilgilendirme',
     durationLabel: '00:55',
-    imageUrl: '/images/posters/bas-agrisi-vertigo.webp',
+    imageUrl: '/images/posters/bas-agrisi-vertigo.webp?v=2',
     imageAlt: 'Gerilim tipi baş ağrısı, migren ve vertigo farklarını anlatan uzman',
-    videoUrl: '/videos/bas-agrisi-vertigo.mp4',
+    videoUrl: '/videos/bas-agrisi-vertigo.mp4?v=2',
     summary:
       'Sık karıştırılan gerilim tipi baş ağrısı, migren ve baş dönmesi (vertigo) belirtilerini ayırt etme ve doğru dinlenme adımlarını anlatır.',
     audioScript:
@@ -379,9 +379,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Panik Atağı Yönetmek: 3 Temel Adım',
     locationLabel: 'Sakinleşme ve Nefes Rehberi',
     durationLabel: '00:59',
-    imageUrl: '/images/posters/panik-atak.webp',
+    imageUrl: '/images/posters/panik-atak.webp?v=2',
     imageAlt: 'Panik atak anında nefes ve odaklanma adımlarını anlatan sağlık personeli',
-    videoUrl: '/videos/panik-atak.mp4',
+    videoUrl: '/videos/panik-atak.mp4?v=2',
     summary:
       'Panik atak sırasında gelişen çarpıntı ve nefes darlığını güvenli oturuş, yavaş nefes ve çevresel odaklanma ile kontrol altına almayı öğretir.',
     audioScript:
@@ -406,9 +406,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Bulantı ve Kusmada Yapılması Gerekenler',
     locationLabel: 'Müşahede ve Evde Bakım',
     durationLabel: '01:02',
-    imageUrl: '/images/posters/bulanti-ve-kusma.webp',
+    imageUrl: '/images/posters/bulanti-ve-kusma.webp?v=2',
     imageAlt: 'Bulantı ve kusmada sıvı alımı ve beslenmeyi anlatan sağlık uzmanı',
-    videoUrl: '/videos/bulanti-ve-kusma.mp4',
+    videoUrl: '/videos/bulanti-ve-kusma.mp4?v=2',
     summary:
       'Kusma sonrası mideyi dinlendirme, yudum yudum sıvı alımı, hafif beslenme ve acil başvuru gerektiren uyarı işaretlerini açıklar.',
     audioScript:
@@ -435,9 +435,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Gastroenterit (Mide Mikrobu) Rehberi',
     locationLabel: 'Enfeksiyon ve Beslenme Rehberi',
     durationLabel: '00:43',
-    imageUrl: '/images/posters/mide-mikrobu.webp',
+    imageUrl: '/images/posters/mide-mikrobu.webp?v=2',
     imageAlt: 'Gastroenterit ve sıvı takviyesini anlatan sağlık personeli',
-    videoUrl: '/videos/mide-mikrobu.mp4',
+    videoUrl: '/videos/mide-mikrobu.mp4?v=2',
     summary:
       'İshal, bulantı ve karın kramplarıyla seyreden mide mikrobunda sıvı kaybını önleme ve hijyen kurallarını anlatır.',
     audioScript:
@@ -462,9 +462,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Sıvı Kaybı ve Dehidrasyonu Önleme',
     locationLabel: 'Genel Sağlık Rehberi',
     durationLabel: '00:51',
-    imageUrl: '/images/posters/sivi-kaybi.webp',
+    imageUrl: '/images/posters/sivi-kaybi.webp?v=2',
     imageAlt: 'Vücutta sıvı kaybı belirtilerini ve su tüketimini anlatan uzman',
-    videoUrl: '/videos/sivi-kaybi.mp4',
+    videoUrl: '/videos/sivi-kaybi.mp4?v=2',
     summary:
       'Dehidrasyonun erken belirtilerini ve ateş, ishal veya sıcak havalarda doğru su ve mineral dengesini koruma yollarını açıklar.',
     audioScript:
@@ -489,9 +489,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Kabızlık Nedenleri ve Pratik Çözümler',
     locationLabel: 'Sindirim Sağlığı Rehberi',
     durationLabel: '01:03',
-    imageUrl: '/images/posters/kabizlik-yonetimi.webp',
+    imageUrl: '/images/posters/kabizlik-yonetimi.webp?v=2',
     imageAlt: 'Kabızlıkta su, lif ve hareket önerilerini anlatan uzman',
-    videoUrl: '/videos/kabizlik-yonetimi.mp4',
+    videoUrl: '/videos/kabizlik-yonetimi.mp4?v=2',
     summary:
       'Günlük su ve lif tüketimi, yürüyüş ve doğru tuvalet alışkanlıklarıyla kabızlığı giderme yollarını ve uyarı işaretlerini anlatır.',
     audioScript:
@@ -516,9 +516,9 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     title: 'Adet Sancısını Hafifletme Rehberi',
     locationLabel: 'Kadın Sağlığı ve Ağrı Yönetimi',
     durationLabel: '01:05',
-    imageUrl: '/images/posters/adet-sancisi.webp',
+    imageUrl: '/images/posters/adet-sancisi.webp?v=2',
     imageAlt: 'Adet sancısında evde güvenli rahatlama adımlarını anlatan sağlık uzmanı',
-    videoUrl: '/videos/adet-sancisi.mp4',
+    videoUrl: '/videos/adet-sancisi.mp4?v=2',
     summary:
       'Adet sancısını hafifletmek için ılık uygulama, dinlenme, su tüketimi ve acil başvuru gerektiren durumları açıklar.',
     audioScript:
@@ -744,7 +744,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       qrCodeLabel: sanitizeText(raw.qrCodeLabel).toUpperCase(),
       locationLabel: sanitizeText(raw.locationLabel),
       durationLabel: sanitizeText(raw.durationLabel),
-      imageUrl: sanitizeMediaRef(raw.imageUrl) || '/images/posters/triyaj-renkli-alanlar.webp',
+      imageUrl: sanitizeMediaRef(raw.imageUrl) || '/images/posters/triyaj-renkli-alanlar.webp?v=2',
       imageAlt: sanitizeText(raw.imageAlt) || sanitizeText(raw.title),
       videoUrl: sanitizeMediaRef(raw.videoUrl),
       audioUrl: sanitizeMediaRef(raw.audioUrl),
