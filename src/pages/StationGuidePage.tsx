@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAcilora, type TriageTone } from '@/store/aciloraStore';
 import { VoiceAndVideoGuide } from '@/components/media/VoiceAndVideoGuide';
+import { HAPTIC_PATTERNS, triggerHaptic } from '@/lib/blindAccessibility';
 import { cn, startAppViewTransition } from '@/lib/utils';
 
 const TONE_BADGES: Record<TriageTone, { text: string; classes: string }> = {
@@ -22,15 +23,15 @@ const TONE_BADGES: Record<TriageTone, { text: string; classes: string }> = {
   },
   red: {
     text: 'KRİTİK / KIRMIZI ÖNCELİK',
-    classes: 'bg-[#DC2626] text-white',
+    classes: 'bg-[#B91C1C] text-white',
   },
   amber: {
     text: 'SARI ALAN / DİKKAT',
-    classes: 'bg-[#D97706] text-white',
+    classes: 'bg-[#92400E] text-white',
   },
   green: {
     text: 'YEŞİL ALAN / MUAYENE & ÇIKIŞ',
-    classes: 'bg-[#059669] text-white',
+    classes: 'bg-[#065F46] text-white',
   },
   teal: {
     text: 'KAYIT & TRİYAJ REHBERİ',
@@ -104,6 +105,7 @@ export const StationGuidePage: React.FC = () => {
 
     metroTimerRef.current = setInterval(() => {
       playBeat();
+      triggerHaptic(HAPTIC_PATTERNS.cprBeat);
       setBeatPulse(true);
       setBeatCount((c) => (c >= 30 ? 1 : c + 1));
       setTimeout(() => setBeatPulse(false), 160);
@@ -242,6 +244,7 @@ export const StationGuidePage: React.FC = () => {
         imageAlt={guide.imageAlt}
         videoUrl={guide.videoUrl}
         audioUrl={guide.audioUrl}
+        blindDirection={guide.blindDirection}
         audioScript={guide.audioScript}
         urgentPrefixText={urgentVoicePrefix}
         videoSlides={guide.videoSlides}

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { sanitizeSafeUrl, sanitizeText } from '@/lib/utils';
+import { detectSystemAccessibilityPreference } from '@/lib/blindAccessibility';
 
 export type GuideCategory = 'ana-giris' | 'acil-bolum' | 'ilk-yardim';
 export type TriageTone = 'overview' | 'red' | 'amber' | 'green' | 'teal';
@@ -27,6 +28,7 @@ export interface GuideItem {
   videoUrl?: string; // Supports idb:// uploaded MP4/WebM or https:// video URL
   audioUrl?: string; // Supports idb:// uploaded MP3/WAV or https:// audio URL
   summary: string;
+  blindDirection?: string; // Clock-face & step-count spatial direction for blind/low-vision patients
   audioScript: string; // Full Turkish voice script for blind/low-vision TTS & verbatim transcript
   steps: string[];
   importantWarning?: string;
@@ -62,6 +64,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     imageAlt: 'Hastane acil servis ana giriş kapısı ve ambulans yanaşma alanı',
     summary:
       'Acil servise hoş geldiniz. Bu ana rehber; kayıt, triyaj ölçümü, kırmızı-sarı-yeşil alan yönlendirmesi, tahlil/röntgen ve taburculuk adımlarının tamamını anlatır.',
+    blindDirection:
+      'Giriş kapısındaki sarı kabartmalı kılavuz izi takip ederek saat 12 yönünde düz 10 adım ilerleyiniz; tam karşınızda Triyaj ve İlk Kayıt Bankosu yer almaktadır.',
     audioScript:
       'Acilora Acil Servis Ana Giriş Rehberine hoş geldiniz. Göğüs ağrısı, şiddetli nefes darlığı, bilinç kaybı veya durmayan kanama varsa sıra beklemeden doğrudan Kırmızı Alana geçiniz. Diğer tüm başvurular için birinci adım olarak hemen karşınızdaki Kayıt ve Triyaj Bankosuna kimliğinizle başvurunuz. Görevli hemşiremiz tansiyon, ateş ve oksijen ölçümünüzü yaparak aciliyet durumunuza göre sizi Kırmızı, Sarı veya Yeşil Alana yönlendirecektir. Gittiğiniz her bölümün kapısındaki karekodu okutarak o birime ait sesli ve görüntülü açıklamayı dinleyebilirsiniz.',
     steps: [
@@ -113,6 +117,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     imageAlt: 'Hastane acil servis kayıt ve triyaj karşılama bankosu',
     summary:
       'Acil serviste muayene sırası geliş saatine göre değil, hastanın tıbbi aciliyet derecesine göre belirlenir.',
+    blindDirection:
+      'Triyaj bankosunun hemen önündesiniz. Göğüs hizasındaki kimlik uzatma penceresi saat 12 yönündedir; tansiyon ve oksijen ölçüm kol desteği sağ elinizin hizasındadır.',
     audioScript:
       'Triyaj ve İlk Değerlendirme Bankosundasınız. Lütfen kimliğinizi hazırlayınız. Hemşiremiz kan basıncınızı, ateşinizi ve parmak ucu oksijen değerinizi ölçecektir. Gebelik ihtimali, kalp pili, kan sulandırıcı ilaç kullanımı veya alerjiniz varsa mutlaka bu aşamada belirtiniz.',
     steps: [
@@ -151,6 +157,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     imageAlt: 'Acil servis kritik müdahale ekibi hekimi',
     summary:
       'Hayati tehlike taşıyan hastalara saniyeler içinde ekip halinde müdahale edilen yüksek öncelikli acil alandır.',
+    blindDirection:
+      'Otomatik sedye kapısının önündesiniz. Sedye geçişini açık bırakmak için saat 3 yönüne dönüp 4 adım ilerleyerek Hasta Yakını Bilgilendirme Noktasına geçiniz.',
     audioScript:
       'Kırmızı Alan girişindesiniz. İçeride hayati risk taşıyan hastalara acil tıp ekibi tarafından kesintisiz müdahale edilmektedir. Sedye geçişini kapatmamak için lütfen otomatik kapı önünde durmayınız. Hasta yakınlarımız yan taraftaki Bilgilendirme Noktasında bekleyebilir; sorumlu hekimimiz ilk müdahale tamamlandığında size bizzat bilgi verecektir.',
     steps: [
@@ -188,6 +196,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     imageAlt: 'Eldivenli sağlık personelinin damar yolu ve enjeksiyon uygulaması',
     summary:
       'Damar yolu açılması, serum/ilaç tedavisi, kan tahlili ve yakın gözlem gerektiren hastalarımızın tedavi bölümüdür.',
+    blindDirection:
+      'Sarı kabartmalı iz boyunca ilerlediğinizde sol duvarda gözlem yatakları sıralanır; her yatağın sağ başucunda kabartmalı hemşire çağrı butonu bulunmaktadır.',
     audioScript:
       'Sarı Alan Muayene ve Müşahede Bölümündesiniz. Doktor muayenenizin ardından kan tahlili, EKG veya serum tedaviniz burada uygulanır. Doktorunuz izin vermeden su veya yiyecek tüketmeyiniz. Serum akış hızına kesinlikle dokunmayınız; serum bittiğinde veya kolunuzda ağrı ve şişlik olduğunda yatak başındaki hemşire çağrı butonuna basınız.',
     steps: [
@@ -226,6 +236,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     imageAlt: 'Beyaz önlüklü ve stetoskoplu acil poliklinik hekimi',
     summary:
       'Genel durumu stabil, ayaktan muayene ve reçete/enjeksiyon ile tedavisi planlanan hastalarımız için muayene koridorudur.',
+    blindDirection:
+      'Koridor boyunca sağ duvar üzerinde 8’er adım arayla 1’den 4’e kadar muayene odaları yer alır; kapı kollarının üstünde kabartma oda numaraları bulunur.',
     audioScript:
       'Yeşil Alan Ayaktan Muayene Koridorundasınız. Lütfen sıra numaranızı muayene odası kapısı üzerindeki ekrandan takip ediniz. Muayene sonrasında enjeksiyon veya pansuman yazıldıysa koridor sonundaki Uygulama Odasına geçebilir; e-reçete numaranızla nöbetçi eczaneden ilaçlarınızı alabilirsiniz.',
     steps: [
@@ -261,6 +273,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     imageAlt: 'Reçeteli tablet ilaç paketleri',
     summary:
       'Tedavisi tamamlanan hastalarımız için damar yolu çıkarımı, epikriz raporu, ilaç kullanımı ve nöbetçi eczane bilgileri.',
+    blindDirection:
+      'Taburculuk bankosu saat 12 yönünde tam karşınızdadır; hastaneden dış çıkış otomatik kapısı saat 9 yönünde 8 adım solunuzda yer alır.',
     audioScript:
       'Geçmiş olsun, Taburculuk ve Çıkış Noktasındasınız. Hastaneden ayrılmadan önce kolunuzdaki damar yolu kelebeğinin hemşire tarafından çıkarıldığından emin olunuz. Doktorunuzun yazdığı e-reçete kodunu ve epikriz raporunuzu çıkış bankosundan veya e-Nabız üzerinden görebilirsiniz. Evde yüksek ateş, nefes darlığı veya ilaç alerjisi gelişirse vakit kaybetmeden tekrar acil servisimize başvurunuz.',
     steps: [
@@ -426,10 +440,13 @@ interface PlatformState {
   guides: GuideItem[];
   alerts: UrgentAlert[];
   highLegibility: boolean;
+  blindAssistMode: boolean;
 }
 
 interface AciloraContextValue extends PlatformState {
   toggleHighLegibility: () => void;
+  toggleBlindAssistMode: () => void;
+  enableBlindAssistMode: () => void;
   upsertGuide: (guide: GuideItem) => void;
   deleteGuide: (id: string) => void;
   addAlert: (alert: Omit<UrgentAlert, 'id' | 'updatedAt'>) => void;
@@ -440,16 +457,27 @@ interface AciloraContextValue extends PlatformState {
 
 const AciloraContext = createContext<AciloraContextValue | null>(null);
 
+function enrichGuidesWithDefaults(items: GuideItem[]): GuideItem[] {
+  return items.map((item) => {
+    if (item.blindDirection !== undefined) return item;
+    const def = DEFAULT_GUIDES.find((d) => d.slug === item.slug || d.id === item.id);
+    return def?.blindDirection ? { ...item, blindDirection: def.blindDirection } : item;
+  });
+}
+
 function loadInitialState(): PlatformState {
+  const sys = detectSystemAccessibilityPreference();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<PlatformState>;
       if (Array.isArray(parsed.guides)) {
         return {
-          guides: parsed.guides,
+          guides: enrichGuidesWithDefaults(parsed.guides),
           alerts: Array.isArray(parsed.alerts) ? parsed.alerts : DEFAULT_ALERTS,
-          highLegibility: Boolean(parsed.highLegibility),
+          highLegibility: Boolean(parsed.highLegibility) || sys.prefersHighContrast,
+          blindAssistMode:
+            Boolean(parsed.blindAssistMode) || sys.prefersHighContrast || sys.isAutoVoiceUrl,
         };
       }
     }
@@ -459,7 +487,8 @@ function loadInitialState(): PlatformState {
   return {
     guides: DEFAULT_GUIDES,
     alerts: DEFAULT_ALERTS,
-    highLegibility: false,
+    highLegibility: sys.prefersHighContrast,
+    blindAssistMode: sys.prefersHighContrast || sys.isAutoVoiceUrl,
   };
 }
 
@@ -474,6 +503,39 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Ignore quota error
     }
   }, [state]);
+
+  // Listen for OS accessibility changes + VoiceOver/TalkBack synthetic activation clicks
+  useEffect(() => {
+    const contrastMq = window.matchMedia?.('(prefers-contrast: more)');
+    const onContrastChange = (ev: MediaQueryListEvent) => {
+      if (ev.matches) {
+        setState((prev) => ({ ...prev, highLegibility: true, blindAssistMode: true }));
+      }
+    };
+    contrastMq?.addEventListener?.('change', onContrastChange);
+
+    // Detect VoiceOver / TalkBack synthetic activation (click with detail === 0 without prior keyboard press)
+    let recentKeyboard = false;
+    const onKeyDown = () => {
+      recentKeyboard = true;
+      setTimeout(() => {
+        recentKeyboard = false;
+      }, 400);
+    };
+    const onClickCapture = (ev: MouseEvent) => {
+      if (ev.detail === 0 && !recentKeyboard && !window.location.pathname.startsWith('/yonetim-paneli')) {
+        setState((prev) => (prev.blindAssistMode ? prev : { ...prev, blindAssistMode: true }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('click', onClickCapture, true);
+
+    return () => {
+      contrastMq?.removeEventListener?.('change', onContrastChange);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('click', onClickCapture, true);
+    };
+  }, []);
 
   useEffect(() => {
     let channel: BroadcastChannel | null = null;
@@ -496,7 +558,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (data && Array.isArray(data.guides)) {
           setState((prev) => ({
             ...prev,
-            guides: data.guides,
+            guides: enrichGuidesWithDefaults(data.guides),
             alerts: Array.isArray(data.alerts) ? data.alerts : prev.alerts,
           }));
         }
@@ -533,6 +595,14 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setState((prev) => ({ ...prev, highLegibility: !prev.highLegibility }));
   };
 
+  const toggleBlindAssistMode = () => {
+    setState((prev) => ({ ...prev, blindAssistMode: !prev.blindAssistMode }));
+  };
+
+  const enableBlindAssistMode = () => {
+    setState((prev) => (prev.blindAssistMode ? prev : { ...prev, blindAssistMode: true }));
+  };
+
   const sanitizeMediaRef = (raw?: string): string => {
     if (!raw) return '';
     if (
@@ -558,6 +628,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       videoUrl: sanitizeMediaRef(raw.videoUrl),
       audioUrl: sanitizeMediaRef(raw.audioUrl),
       summary: sanitizeText(raw.summary),
+      blindDirection: raw.blindDirection ? sanitizeText(raw.blindDirection) : '',
       audioScript: sanitizeText(raw.audioScript),
       importantWarning: raw.importantWarning ? sanitizeText(raw.importantWarning) : '',
       steps: raw.steps.map(sanitizeText).filter(Boolean),
@@ -615,10 +686,11 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const resetToDefaults = () => {
-    broadcastUpdate(() => ({
+    broadcastUpdate((prev) => ({
       guides: DEFAULT_GUIDES,
       alerts: DEFAULT_ALERTS,
       highLegibility: false,
+      blindAssistMode: prev.blindAssistMode,
     }));
   };
 
@@ -627,6 +699,8 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         ...state,
         toggleHighLegibility,
+        toggleBlindAssistMode,
+        enableBlindAssistMode,
         upsertGuide,
         deleteGuide,
         addAlert,

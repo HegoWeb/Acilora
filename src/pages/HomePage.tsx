@@ -9,6 +9,7 @@ import {
 import { useAcilora, type GuideItem } from '@/store/aciloraStore';
 import { VoiceAndVideoGuide } from '@/components/media/VoiceAndVideoGuide';
 import { loadMediaObjectUrl } from '@/lib/mediaStorage';
+import { HAPTIC_PATTERNS, triggerHaptic } from '@/lib/blindAccessibility';
 import { cn, startAppViewTransition } from '@/lib/utils';
 
 const GuideCardThumb: React.FC<{ imageUrl: string; alt: string }> = ({
@@ -102,13 +103,20 @@ export const HomePage: React.FC = () => {
 
     if (quickSpeakingId === item.id) {
       window.speechSynthesis.cancel();
+      triggerHaptic(HAPTIC_PATTERNS.stopVoice);
       setQuickSpeakingId(null);
       return;
     }
 
     window.speechSynthesis.cancel();
+    triggerHaptic(HAPTIC_PATTERNS.startVoice);
     setQuickSpeakingId(item.id);
-    const utter = new SpeechSynthesisUtterance(`${item.title}. ${item.audioScript}`);
+    const spokenParts = [
+      item.title,
+      item.blindDirection ? `Yön Tarifi: ${item.blindDirection}` : '',
+      item.audioScript,
+    ].filter(Boolean);
+    const utter = new SpeechSynthesisUtterance(spokenParts.join('. '));
     utter.lang = 'tr-TR';
     const voices = window.speechSynthesis.getVoices();
     const trVoice = voices.find((v) => v.lang.toLowerCase().startsWith('tr'));
@@ -189,6 +197,7 @@ export const HomePage: React.FC = () => {
             imageAlt={mainEntranceGuide.imageAlt}
             videoUrl={mainEntranceGuide.videoUrl}
             audioUrl={mainEntranceGuide.audioUrl}
+            blindDirection={mainEntranceGuide.blindDirection}
             audioScript={mainEntranceGuide.audioScript}
             urgentPrefixText={urgentPrefix}
             videoSlides={mainEntranceGuide.videoSlides}

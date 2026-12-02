@@ -6,6 +6,7 @@ import {
   Hospital,
   PhoneCall,
   QrCode,
+  Volume2,
 } from 'lucide-react';
 import { AciloraLogo } from '@/components/brand/AciloraLogo';
 import { useAcilora } from '@/store/aciloraStore';
@@ -14,7 +15,8 @@ import { cn } from '@/lib/utils';
 const CONSENT_KEY = 'acilora_cookie_consent_v1';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { highLegibility, toggleHighLegibility } = useAcilora();
+  const { highLegibility, toggleHighLegibility, blindAssistMode, toggleBlindAssistMode } =
+    useAcilora();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -46,7 +48,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const searchCat = new URLSearchParams(location.search).get('kategori');
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F8FA] text-[#0B192C] pb-20">
+    <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-[#F6F8FA] text-[#0B192C] pb-20">
       {/* Screen-Reader & Keyboard Skip Link (Modern Web Guidance Accessibility) */}
       <a
         href="#page-main-heading"
@@ -59,36 +61,51 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div
           className={cn(
-            'mx-auto px-4 h-16 flex items-center justify-between gap-3',
+            'mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-1.5 sm:gap-3',
             isAdminRoute ? 'max-w-5xl' : 'max-w-2xl'
           )}
         >
-          <Link to="/" aria-label="Acilora Ana Giriş Rehberi">
+          <Link to="/" aria-label="Acilora Ana Giriş Rehberi" className="shrink-0">
             <AciloraLogo variant="primary" size="sm" />
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleBlindAssistMode}
+              aria-pressed={blindAssistMode}
+              className={cn(
+                'min-h-[42px] whitespace-nowrap inline-flex items-center gap-1 rounded-xl border px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer',
+                blindAssistMode
+                  ? 'border-[#0B192C] bg-[#0B192C] text-white'
+                  : 'border-slate-300 bg-white text-[#0B192C]'
+              )}
+            >
+              <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{blindAssistMode ? 'Oto-Ses: Açık' : 'Oto-Ses'}</span>
+            </button>
+
             <button
               type="button"
               onClick={toggleHighLegibility}
               aria-pressed={highLegibility}
               className={cn(
-                'min-h-[44px] whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-extrabold transition-colors cursor-pointer',
+                'min-h-[42px] whitespace-nowrap inline-flex items-center gap-1 rounded-xl border px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer',
                 highLegibility
                   ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white'
                   : 'border-slate-300 bg-white text-[#0B192C]'
               )}
             >
-              <Eye className="w-4 h-4" aria-hidden="true" />
-              <span>{highLegibility ? 'Büyük Yazı Açık' : 'AA+ Büyük Yazı'}</span>
+              <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{highLegibility ? 'AA+ Açık' : 'AA+'}</span>
             </button>
 
             <a
               href="tel:112"
               aria-label="112 Acil Çağrı Merkezini Ara"
-              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#B91C1C] hover:bg-red-800 px-3.5 py-2 text-xs font-extrabold text-white"
+              className="min-h-[42px] inline-flex items-center gap-1 rounded-xl bg-[#B91C1C] hover:bg-red-800 px-2.5 sm:px-3.5 py-1.5 text-xs font-extrabold text-white"
             >
-              <PhoneCall className="w-4 h-4" aria-hidden="true" />
+              <PhoneCall className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>112</span>
             </a>
           </div>

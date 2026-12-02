@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   BellRing,
   CheckCircle2,
+  Compass,
+  Copy,
   Download,
   Edit3,
   ExternalLink,
@@ -24,6 +26,7 @@ import {
   QrCode,
   Search,
   ShieldCheck,
+  Smartphone,
   Trash2,
 } from 'lucide-react';
 import {
@@ -37,6 +40,7 @@ import {
   uploadImageSilently,
   uploadVideoSilently,
 } from '@/lib/cdnPipeline';
+import { writeUrlToNfcTag } from '@/lib/blindAccessibility';
 import {
   AccessibleModalDialog,
   useAccessibleFormValidation,
@@ -140,9 +144,11 @@ export const AdminPanelPage: React.FC = () => {
   // Delete confirmation modal state
   const [guideToDelete, setGuideToDelete] = useState<GuideItem | null>(null);
 
-  // QR Print/Download modal state
+  // QR & NFC Print/Download modal state
   const [qrModalGuide, setQrModalGuide] = useState<GuideItem | null>(null);
   const [highResQr, setHighResQr] = useState('');
+  const [tactilePlacardMode, setTactilePlacardMode] = useState(true);
+  const [nfcFeedback, setNfcFeedback] = useState('');
 
   // Alert Form state
   const [alertTitle, setAlertTitle] = useState('');
@@ -304,6 +310,7 @@ export const AdminPanelPage: React.FC = () => {
       videoUrl: '',
       audioUrl: '',
       summary: '',
+      blindDirection: '',
       audioScript: '',
       steps: [],
       importantWarning: '',
@@ -707,7 +714,7 @@ export const AdminPanelPage: React.FC = () => {
               )}
             >
               <QrCode className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">QR Kod Çıktıları</span>
+              <span className="truncate">QR &amp; NFC Etiketleri</span>
             </button>
 
             <button
@@ -892,11 +899,14 @@ export const AdminPanelPage: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setQrModalGuide(g)}
+                        onClick={() => {
+                          setNfcFeedback('');
+                          setQrModalGuide(g);
+                        }}
                         className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 text-xs font-bold text-[#0B192C] cursor-pointer"
                       >
                         <QrCode className="w-3.5 h-3.5 text-[#0D6E6E]" aria-hidden="true" />
-                        QR Kod
+                        QR &amp; NFC
                       </button>
 
                       <button
@@ -1151,6 +1161,26 @@ export const AdminPanelPage: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
+                <label htmlFor="f-blind-dir" className="flex items-center gap-1.5 text-xs font-bold text-[#0D6E6E]">
+                  <Compass className="w-4 h-4" aria-hidden="true" />
+                  Görme Engelli Yön Tarifi — Saat Yönü ve Adım Sayısı (İsteğe Bağlı)
+                </label>
+                <input
+                  id="f-blind-dir"
+                  type="text"
+                  placeholder="Örn: Giriş kapısından saat 12 yönünde düz 10 adım ilerleyiniz, karşınızda Kayıt Bankosu yer alır."
+                  value={editingGuide.blindDirection || ''}
+                  onChange={(e) =>
+                    setEditingGuide({ ...editingGuide, blindDirection: e.target.value })
+                  }
+                  className="w-full h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Görme engelli hastalar için sesli anlatımda ilk sırada okunur.
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
                 <label htmlFor="f-script" className="block text-xs font-bold text-[#0B192C]">
                   Sesli Okunacak Anlatım Metni *
                 </label>
@@ -1398,16 +1428,16 @@ export const AdminPanelPage: React.FC = () => {
           </div>
         )}
 
-        {/* VIEW 4: PRINTABLE QR CODES GALLERY */}
+        {/* VIEW 4: PRINTABLE QR & NFC TAGS GALLERY */}
         {section === 'qrcodes' && (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
-                  Bölüm ve Video QR Kod Çıktıları
+                  Bölüm QR Kod ve Görme Engelli NFC Etiketleri
                 </h1>
                 <p className="text-sm text-slate-600 mt-0.5">
-                  İlgili koridor veya bölüm kapısına asmak istediğiniz QR kodu indirebilir veya doğrudan yazdırabilirsiniz.
+                  Gören hastalar için QR kod çıktısı alabilir; görme engelli hastaların telefonu yaklaştırarak kamerasız dinlemesi için NFC etiket bağlantısını kullanabilirsiniz.
                 </p>
               </div>
               <button
@@ -1421,32 +1451,51 @@ export const AdminPanelPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {guides.map((g) => (
-                <div
-                  key={g.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col items-center text-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <span className="text-xs font-bold text-[#0D6E6E]">
-                      {g.locationLabel}
-                    </span>
-                    <h2 className="font-display text-base font-extrabold text-[#0B192C]">
-                      {g.title}
-                    </h2>
-                  </div>
-
-                  <QrPreviewBox slug={g.slug} size={148} />
-
-                  <button
-                    type="button"
-                    onClick={() => setQrModalGuide(g)}
-                    className="w-full h-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] text-xs font-bold text-white cursor-pointer"
+              {guides.map((g) => {
+                const nfcUrl = `${window.location.origin}/rehber/${g.slug}?oto=1`;
+                return (
+                  <div
+                    key={g.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col items-center text-center justify-between gap-4"
                   >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    Büyük Boy İndir / Yazdır
-                  </button>
-                </div>
-              ))}
+                    <div className="space-y-1">
+                      <span className="text-xs font-bold text-[#0D6E6E]">
+                        {g.locationLabel}
+                      </span>
+                      <h2 className="font-display text-base font-extrabold text-[#0B192C]">
+                        {g.title}
+                      </h2>
+                    </div>
+
+                    <QrPreviewBox slug={g.slug} size={148} />
+
+                    <div className="w-full space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNfcFeedback('');
+                          setQrModalGuide(g);
+                        }}
+                        className="w-full h-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] text-xs font-bold text-white cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        QR &amp; NFC Tabela Hazırla
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(nfcUrl);
+                          showToast(`NFC otomatik ses bağlantısı kopyalandı: ${g.title}`);
+                        }}
+                        className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-[#0B192C] cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-[#0D6E6E]" aria-hidden="true" />
+                        NFC Etiket Linkini Kopyala
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
@@ -1575,58 +1624,136 @@ export const AdminPanelPage: React.FC = () => {
         )}
       </AccessibleModalDialog>
 
-      {/* QR DOWNLOAD & PRINT MODAL */}
+      {/* QR & NFC TACTILE PLACARD MODAL */}
       <AccessibleModalDialog
         open={Boolean(qrModalGuide)}
         onClose={() => setQrModalGuide(null)}
-        title={qrModalGuide ? qrModalGuide.title : 'QR Kod'}
-        subtitle="Kapı veya koridor panosuna asılmak üzere hazırlanmış QR etiket."
+        title={qrModalGuide ? qrModalGuide.title : 'QR & NFC Etiket'}
+        subtitle="Gören hastalar için yüksek kontrastlı QR, görme engelli hastalar için kamerasız NFC dokunma alanı."
       >
-        {qrModalGuide && (
-          <div className="space-y-4">
-            <div className="rounded-2xl border-2 border-[#0B192C] bg-white p-6 text-center space-y-3">
-              <div className="text-xs font-bold text-[#0D6E6E]">
-                {qrModalGuide.locationLabel}
-              </div>
-              <div className="font-display text-lg font-extrabold text-[#0B192C]">
-                {qrModalGuide.title}
-              </div>
-              {highResQr && (
-                <img
-                  src={highResQr}
-                  alt={`${qrModalGuide.title} QR kodu`}
-                  width={220}
-                  height={220}
-                  className="mx-auto w-[220px] h-[220px]"
-                />
-              )}
-              <p className="text-xs font-semibold text-slate-600">
-                Telefon kameranızla okutarak sesli ve görüntülü anlatımı dinleyebilirsiniz
-              </p>
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="h-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-bold text-[#0B192C] cursor-pointer"
-              >
-                <Printer className="w-4 h-4" aria-hidden="true" />
-                Yazdır
-              </button>
-              {highResQr && (
-                <a
-                  href={highResQr}
-                  download={`${qrModalGuide.slug}-qr.png`}
-                  className="h-10 inline-flex items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 text-xs font-bold text-white"
+        {qrModalGuide && (() => {
+          const nfcAutoUrl = `${window.location.origin}/rehber/${qrModalGuide.slug}?oto=1`;
+          return (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-600">Tabela Görünümü:</span>
+                <button
+                  type="button"
+                  onClick={() => setTactilePlacardMode((v) => !v)}
+                  className={cn(
+                    'h-9 rounded-lg px-3 text-xs font-bold cursor-pointer',
+                    tactilePlacardMode
+                      ? 'bg-[#0B192C] text-white'
+                      : 'bg-slate-100 text-slate-700'
+                  )}
                 >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  QR Kodu İndir (PNG)
-                </a>
-              )}
+                  {tactilePlacardMode
+                    ? 'Engelsiz NFC + Yüksek Kontrast Çerçeve Açık'
+                    : 'Standart QR Görünümü'}
+                </button>
+              </div>
+
+              <div
+                className={cn(
+                  'rounded-2xl bg-white p-6 text-center space-y-3',
+                  tactilePlacardMode
+                    ? 'border-[6px] border-[#0B192C] ring-4 ring-[#0D6E6E]'
+                    : 'border-2 border-[#0B192C]'
+                )}
+              >
+                <div className="text-xs font-extrabold uppercase tracking-wider text-[#0D6E6E]">
+                  {qrModalGuide.locationLabel}
+                </div>
+                <div className="font-display text-lg font-extrabold text-[#0B192C]">
+                  {qrModalGuide.title}
+                </div>
+                {highResQr && (
+                  <img
+                    src={highResQr}
+                    alt={`${qrModalGuide.title} QR kodu`}
+                    width={220}
+                    height={220}
+                    className="mx-auto w-[220px] h-[220px]"
+                  />
+                )}
+                {tactilePlacardMode && (
+                  <div className="rounded-xl bg-[#0B192C] text-white px-4 py-3 space-y-0.5">
+                    <div className="font-mono text-xs font-extrabold text-[#5EEAD4]">
+                      GÖRME ENGELLİ / NFC DOKUNMA NOKTASI
+                    </div>
+                    <p className="text-xs font-semibold">
+                      Kamera açmadan sesli dinlemek için telefonunuzu bu etikete yaklaştırın
+                    </p>
+                  </div>
+                )}
+                <p className="text-xs font-semibold text-slate-600">
+                  Kameranızla QR okutarak veya telefonu dokundurarak sesli rehberi açabilirsiniz
+                </p>
+              </div>
+
+              {/* NFC Tag Link & Direct Android Chrome NDEF Writer */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                <div className="text-xs font-extrabold text-[#0B192C] flex items-center gap-1.5">
+                  <Smartphone className="w-4 h-4 text-[#0D6E6E]" aria-hidden="true" />
+                  Görme Engelli NFC Çip Bağlantısı (Otomatik Ses Başlatır)
+                </div>
+                <div className="font-mono text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 text-slate-700 break-all">
+                  {nfcAutoUrl}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(nfcAutoUrl);
+                      setNfcFeedback('NFC bağlantısı panoya kopyalandı.');
+                    }}
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 px-3 text-xs font-bold text-[#0B192C] cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-[#0D6E6E]" aria-hidden="true" />
+                    NFC Linkini Kopyala
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      navigator.clipboard?.writeText(nfcAutoUrl).catch(() => {});
+                      setNfcFeedback('NFC etiketi telefonun arkasına yaklaştırınız...');
+                      const res = await writeUrlToNfcTag(nfcAutoUrl);
+                      setNfcFeedback(res.message);
+                    }}
+                    className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0B192C] hover:bg-slate-800 px-3.5 text-xs font-bold text-white cursor-pointer"
+                  >
+                    <Smartphone className="w-3.5 h-3.5 text-[#5EEAD4]" aria-hidden="true" />
+                    NFC Çipe Doğrudan Yaz
+                  </button>
+                </div>
+                {nfcFeedback && (
+                  <p className="text-xs font-semibold text-[#0D6E6E]">{nfcFeedback}</p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="h-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 text-xs font-bold text-[#0B192C] cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" aria-hidden="true" />
+                  Tabelayı Yazdır
+                </button>
+                {highResQr && (
+                  <a
+                    href={highResQr}
+                    download={`${qrModalGuide.slug}-qr.png`}
+                    className="h-10 inline-flex items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 text-xs font-bold text-white"
+                  >
+                    <Download className="w-4 h-4" aria-hidden="true" />
+                    QR Kodu İndir (PNG)
+                  </a>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </AccessibleModalDialog>
     </div>
   );
