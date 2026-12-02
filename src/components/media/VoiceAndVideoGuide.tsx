@@ -2,13 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom';
 import {
   Captions,
-  Compass,
   Mic,
   Pause,
   Play,
   RotateCcw,
-  Smartphone,
-  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -59,30 +56,24 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [speechRate, setSpeechRate] = useState<0.85 | 1>(1);
-  const [voiceClarityOn, setVoiceClarityOn] = useState(false);
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
 
-  // Voice Command state
   const [listeningCommand, setListeningCommand] = useState(false);
   const [commandFeedback, setCommandFeedback] = useState('');
   const [awaitingFirstTouchForNfc, setAwaitingFirstTouchForNfc] = useState(false);
 
-  // Built-in photo-video player state when no external/IDB MP4 is uploaded yet
   const [slidePlaying, setSlidePlaying] = useState(false);
   const [slideIdx, setSlideIdx] = useState(0);
   const [subtitlesOn, setSubtitlesOn] = useState(true);
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
-  const clarityCtxRef = useRef<AudioContext | null>(null);
-  const wiredMediaNodesRef = useRef<WeakSet<HTMLMediaElement>>(new WeakSet());
   const sentenceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const slideTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stopVoiceCommandRef = useRef<(() => void) | null>(null);
 
   const speechCmdAvailable = useMemo(() => isSpeechRecognitionSupported(), []);
 
-  // Resolve IndexedDB blobs for poster, video, and audio
   useEffect(() => {
     const createdUrls: string[] = [];
     let cancelled = false;
@@ -120,7 +111,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     }
     parts.push(`${title}.`);
     if (blindDirection) {
-      parts.push(`Yön Tarifi: ${blindDirection}`);
+      parts.push(blindDirection);
     }
     parts.push(audioScript);
     return parts.join(' ');
@@ -132,41 +123,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       .map((s) => s.trim())
       .filter(Boolean);
   }, [audioScript]);
-
-  // Apply Hospital Noise Speech Clarity EQ (280 Hz High-Pass + 2.8 kHz Vocal Presence Boost)
-  const attachSpeechClarityFilter = useCallback(
-    (mediaEl: HTMLMediaElement | null) => {
-      if (!voiceClarityOn || !mediaEl || wiredMediaNodesRef.current.has(mediaEl)) return;
-      try {
-        const AudioCtor =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtor) return;
-        if (!clarityCtxRef.current || clarityCtxRef.current.state === 'closed') {
-          clarityCtxRef.current = new AudioCtor();
-        }
-        const ctx = clarityCtxRef.current;
-        const source = ctx.createMediaElementSource(mediaEl);
-        const highpass = ctx.createBiquadFilter();
-        highpass.type = 'highpass';
-        highpass.frequency.value = 280;
-
-        const presence = ctx.createBiquadFilter();
-        presence.type = 'peaking';
-        presence.frequency.value = 2800;
-        presence.Q.value = 1.1;
-        presence.gain.value = 5.5;
-
-        source.connect(highpass);
-        highpass.connect(presence);
-        presence.connect(ctx.destination);
-        wiredMediaNodesRef.current.add(mediaEl);
-      } catch {
-        // Ignore cross-origin or browser audio graph restriction
-      }
-    },
-    [voiceClarityOn]
-  );
 
   const stopAllAudio = useCallback((withHaptic = false) => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -196,7 +152,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       setAwaitingFirstTouchForNfc(false);
 
       if (resolvedAudio && audioElRef.current && textToRead === fullSpokenText) {
-        attachSpeechClarityFilter(audioElRef.current);
         audioElRef.current.playbackRate = rateToUse;
         audioElRef.current.play().catch(() => {
           setIsSpeaking(false);
@@ -221,7 +176,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(textToRead);
           utter.lang = 'tr-TR';
-          utter.rate = voiceClarityOn && rateToUse === 1 ? 0.94 : rateToUse;
+          utter.rate = rateToUse;
           utter.volume = 1;
           const voices = window.speechSynthesis.getVoices();
           const trVoice = voices.find((v) => v.lang.toLowerCase().startsWith('tr'));
@@ -239,15 +194,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
         }
       }
     },
-    [
-      attachSpeechClarityFilter,
-      fullSpokenText,
-      resolvedAudio,
-      sentences.length,
-      speechRate,
-      stopAllAudio,
-      voiceClarityOn,
-    ]
+    [fullSpokenText, resolvedAudio, sentences.length, speechRate, stopAllAudio]
   );
 
   const toggleVoiceNarration = useCallback(() => {
@@ -259,7 +206,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     speakCustomText(fullSpokenText);
   }, [fullSpokenText, isSpeaking, speakCustomText, stopAllAudio]);
 
-  // Cleanup on unmount or guide change
   useEffect(() => {
     return () => {
       stopAllAudio(false);
@@ -268,7 +214,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     };
   }, [fullSpokenText, stopAllAudio]);
 
-  // NFC (?oto=1 / ?nfc=1 / ?sesli=1) & Blind Assist Auto-Start + One-Touch Glass Fallback
+  // Silent NFC (?oto=1 / ?nfc=1 / ?sesli=1) & Screen-Reader Auto-Voice
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const isNfcTrigger =
@@ -283,10 +229,8 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       triggerHaptic(HAPTIC_PATTERNS.nfcDetected);
     }
 
-    // Attempt immediate narration; if mobile browser blocks ungestured audio, arm 1-tap anywhere
     const timer = setTimeout(() => {
       speakCustomText(fullSpokenText);
-      // Verify after 250ms whether speechSynthesis actually started speaking
       setTimeout(() => {
         if (
           typeof window !== 'undefined' &&
@@ -304,7 +248,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, location.search]);
 
-  // When awaitingFirstTouchForNfc is true, touching ANY pixel on screen starts narration immediately
   useEffect(() => {
     if (!awaitingFirstTouchForNfc) return;
     const onFirstTouchAnywhere = () => {
@@ -315,7 +258,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     return () => window.removeEventListener('pointerdown', onFirstTouchAnywhere);
   }, [awaitingFirstTouchForNfc, fullSpokenText, speakCustomText]);
 
-  // Anywhere Double-Tap & Shake-to-Listen Gestures (No need to hunt for buttons!)
+  // Silent Background Gestures: Double-Tap Empty Area or Shake Phone to Listen
   useEffect(() => {
     let lastTapTime = 0;
     let lastShakeTime = 0;
@@ -384,36 +327,24 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     }
 
     stopAllAudio(false);
-    setCommandFeedback('Dinleniyor: "Dinle", "Durdur", "Yavaş", "Yön Tarifi" veya "112" deyin...');
+    setCommandFeedback('"Dinle", "Durdur", "Yavaş" veya "112" deyin...');
     stopVoiceCommandRef.current = listenSingleVoiceCommand(
-      (intent, rawText) => {
+      (intent) => {
+        setCommandFeedback('');
         if (intent === 'play' || intent === 'repeat') {
-          setCommandFeedback(`Komut algılandı ("${rawText}") — Sesli anlatım başlatılıyor.`);
           speakCustomText(fullSpokenText);
         } else if (intent === 'stop') {
-          setCommandFeedback(`Komut algılandı ("${rawText}") — Ses durduruldu.`);
           stopAllAudio(true);
         } else if (intent === 'slow') {
           setSpeechRate(0.85);
-          setCommandFeedback(`Komut algılandı ("${rawText}") — Yavaş ve net okuma başlatıldı.`);
           speakCustomText(fullSpokenText, 0.85);
         } else if (intent === 'normal') {
           setSpeechRate(1);
-          setCommandFeedback(`Komut algılandı ("${rawText}") — Normal hızda okuma başlatıldı.`);
           speakCustomText(fullSpokenText, 1);
         } else if (intent === 'direction') {
-          const dirText = blindDirection
-            ? `Yön Tarifi: ${blindDirection}`
-            : `${title}. ${audioScript}`;
-          setCommandFeedback(`Komut algılandı ("${rawText}") — Yön tarifi okunuyor.`);
-          speakCustomText(dirText);
+          speakCustomText(blindDirection || fullSpokenText);
         } else if (intent === 'call112') {
-          setCommandFeedback('112 Acil Çağrı ekranı açılıyor...');
           window.location.href = 'tel:112';
-        } else {
-          setCommandFeedback(
-            `Anlaşılamadı ("${rawText}"). "Dinle", "Yavaş", "Yön Tarifi" veya "Durdur" diyebilirsiniz.`
-          );
         }
       },
       (active, errMsg) => {
@@ -450,179 +381,23 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   };
 
   return (
-    <div className="space-y-4">
-      {/* NFC / AUTO-VOICE ONE-TAP GLASS BANNER (Shown only if mobile OS requires 1 touch to unlock audio) */}
+    <div className="space-y-3">
+      {/* Shown ONLY when opened via NFC tag if mobile OS blocks ungestured audio */}
       {awaitingFirstTouchForNfc && (
         <button
           type="button"
           onClick={() => speakCustomText(fullSpokenText)}
-          className="w-full min-h-[76px] rounded-2xl border-2 border-[#0B192C] bg-[#0B192C] p-4 text-left text-white shadow-md flex items-center justify-between gap-3 cursor-pointer"
+          className="w-full min-h-[60px] rounded-2xl bg-[#0B192C] px-4 py-3 text-left text-white flex items-center justify-between gap-3 cursor-pointer"
         >
-          <span className="space-y-0.5">
-            <span className="block font-mono text-xs font-extrabold text-[#5EEAD4] uppercase">
-              NFC / Engelsiz Sesli Mod Hazır
-            </span>
-            <span className="block font-display text-base sm:text-lg font-extrabold">
-              Sesli anlatımı başlatmak için ekranın herhangi bir yerine dokunun
-            </span>
+          <span className="font-display text-sm sm:text-base font-bold">
+            Sesli anlatımı başlatmak için ekrana dokunun
           </span>
-          <Volume2 className="w-8 h-8 text-[#5EEAD4] shrink-0" aria-hidden="true" />
+          <Volume2 className="w-6 h-6 text-[#5EEAD4] shrink-0" aria-hidden="true" />
         </button>
       )}
 
-      {/* 1. BLIND & LOW-VISION PRIMARY GIANT VOICE PANEL (64px+ height, gesture & voice command enabled) */}
-      <div className="rounded-2xl border-2 border-[#0D6E6E] bg-white p-4 shadow-sm space-y-3.5">
-        <button
-          type="button"
-          onClick={toggleVoiceNarration}
-          aria-pressed={isSpeaking}
-          className={cn(
-            'w-full min-h-[64px] rounded-xl px-5 py-4 flex items-center justify-between gap-4 text-left font-display font-extrabold text-base sm:text-lg transition-colors cursor-pointer',
-            isSpeaking
-              ? 'bg-[#B91C1C] hover:bg-red-800 text-white'
-              : 'bg-[#0D6E6E] hover:bg-[#0A5454] text-white'
-          )}
-        >
-          <span className="flex items-center gap-3.5">
-            {isSpeaking ? (
-              <VolumeX className="w-7 h-7 shrink-0" aria-hidden="true" />
-            ) : (
-              <Volume2 className="w-7 h-7 shrink-0" aria-hidden="true" />
-            )}
-            <span>
-              {isSpeaking
-                ? 'Sesli Anlatımı Durdur'
-                : 'Sesli Anlatımı Başlat (Görme Engelli Uyumlu)'}
-            </span>
-          </span>
-          <span className="font-mono text-xs px-2.5 py-1 rounded bg-black/25 shrink-0">
-            {isSpeaking ? 'OKUMA AÇIK' : 'DİNLE'}
-          </span>
-        </button>
-
-        {/* Tactile Gesture Hint (Double-Tap Anywhere or Shake Phone) */}
-        <div className="rounded-xl bg-[#F6F8FA] border border-slate-200 px-3.5 py-2.5 flex items-center gap-2.5 text-xs font-semibold text-slate-700">
-          <Smartphone className="w-4 h-4 text-[#0D6E6E] shrink-0" aria-hidden="true" />
-          <span>
-            Buton aramadan <strong>ekrana çift dokunarak</strong> veya{' '}
-            <strong>telefonu hafifçe sallayarak</strong> sesi başlatıp durdurabilirsiniz.
-          </span>
-        </div>
-
-        {/* Clock-Face & Step-Count Spatial Guidance for Blind Users */}
-        {blindDirection && (
-          <div className="rounded-xl border border-[#0D6E6E]/35 bg-[#0D6E6E]/6 p-3.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-display text-xs sm:text-sm font-extrabold text-[#0B192C]">
-                <Compass className="w-4 h-4 text-[#0D6E6E] shrink-0" aria-hidden="true" />
-                Görme Engelli Yön Tarifi (Saat Yönü &amp; Adım)
-              </span>
-              <button
-                type="button"
-                onClick={() => speakCustomText(`Yön Tarifi: ${blindDirection}`)}
-                className="min-h-[36px] rounded-lg bg-[#0B192C] px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
-              >
-                Yön Tarifini Dinle
-              </button>
-            </div>
-            <p className="text-xs sm:text-sm font-semibold text-[#0B192C] leading-relaxed">
-              {blindDirection}
-            </p>
-          </div>
-        )}
-
-        {/* Speed, Noise Clarity Filter & Hands-Free Voice Command Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-700">Hız:</span>
-            <button
-              type="button"
-              onClick={() => setSpeechRate(1)}
-              aria-pressed={speechRate === 1}
-              className={cn(
-                'min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer',
-                speechRate === 1
-                  ? 'bg-[#0B192C] text-white'
-                  : 'bg-slate-100 text-slate-800'
-              )}
-            >
-              Normal (1.0x)
-            </button>
-            <button
-              type="button"
-              onClick={() => setSpeechRate(0.85)}
-              aria-pressed={speechRate === 0.85}
-              className={cn(
-                'min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer',
-                speechRate === 0.85
-                  ? 'bg-[#0B192C] text-white'
-                  : 'bg-slate-100 text-slate-800'
-              )}
-            >
-              Yavaş &amp; Net (0.85x)
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setVoiceClarityOn((v) => !v)}
-              aria-pressed={voiceClarityOn}
-              className={cn(
-                'min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer',
-                voiceClarityOn
-                  ? 'bg-[#0D6E6E] text-white'
-                  : 'bg-slate-100 text-slate-800'
-              )}
-            >
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              Gürültüde Net Ses
-            </button>
-          </div>
-
-          {speechCmdAvailable && (
-            <button
-              type="button"
-              onClick={handleStartVoiceCommand}
-              aria-pressed={listeningCommand}
-              className={cn(
-                'min-h-[40px] inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold cursor-pointer transition-colors',
-                listeningCommand
-                  ? 'bg-[#B91C1C] text-white'
-                  : 'border border-[#0B192C] bg-white text-[#0B192C] hover:bg-slate-50'
-              )}
-            >
-              <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-              {listeningCommand ? 'Komut Dinleniyor...' : 'Sesli Komut Ver'}
-            </button>
-          )}
-        </div>
-
-        {commandFeedback && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-semibold text-[#0B192C]"
-          >
-            {commandFeedback}
-          </div>
-        )}
-
-        {resolvedAudio && (
-          <audio
-            ref={audioElRef}
-            controls
-            {...(!aboveTheFold ? ({ loading: 'lazy' } as Record<string, string>) : {})}
-            preload="metadata"
-            src={resolvedAudio}
-            onPlay={() => attachSpeechClarityFilter(audioElRef.current)}
-            onEnded={() => setIsSpeaking(false)}
-            aria-label={`${title} ses kaydı`}
-            className="h-10 w-full"
-          />
-        )}
-      </div>
-
-      {/* 2. VIDEO PLAYER (Real Uploaded MP4/WebM Video OR Real Royalty-Free Hospital Photo Video Guide) */}
-      <div className="rounded-2xl border border-slate-200 bg-[#0B192C] overflow-hidden shadow-sm">
+      {/* 1. CLEAN MOBILE-FIRST VIDEO STAGE RIGHT AT THE TOP */}
+      <div className="rounded-2xl border border-slate-200 bg-[#0B192C] overflow-hidden shadow-xs">
         {resolvedVideo ? (
           <video
             ref={videoElRef}
@@ -632,7 +407,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
             height={540}
             poster={resolvedPoster}
             preload="metadata"
-            onPlay={() => attachSpeechClarityFilter(videoElRef.current)}
             {...(!aboveTheFold ? ({ loading: 'lazy' } as Record<string, string>) : {})}
             className="w-full aspect-video object-cover bg-black"
           >
@@ -654,43 +428,40 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
                 slidePlaying ? 'scale-105' : 'scale-100'
               )}
             />
-            {/* High-Contrast Readability Scrim */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#0B192C] via-[#0B192C]/55 to-black/25"
+              className="absolute inset-0 bg-gradient-to-t from-[#0B192C] via-[#0B192C]/45 to-black/15"
             />
 
-            {/* Top Badge */}
-            <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
-              <span className="rounded-lg bg-black/75 backdrop-blur-xs px-3 py-1 font-mono text-xs font-bold text-[#5EEAD4]">
+            <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+              <span className="rounded-lg bg-black/70 px-2.5 py-1 font-mono text-[11px] font-bold text-[#5EEAD4]">
                 {activeSlide.timeLabel}
               </span>
               <button
                 type="button"
                 onClick={() => setSubtitlesOn((v) => !v)}
                 aria-pressed={subtitlesOn}
-                className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-black/75 backdrop-blur-xs px-3 py-1 text-xs font-bold text-white cursor-pointer"
+                className="min-h-[36px] inline-flex items-center gap-1 rounded-lg bg-black/70 px-2.5 py-1 text-xs font-bold text-white cursor-pointer"
               >
-                <Captions className="w-4 h-4 text-[#5EEAD4]" aria-hidden="true" />
-                {subtitlesOn ? 'Altyazı Açık' : 'Altyazı Kapalı'}
+                <Captions className="w-3.5 h-3.5 text-[#5EEAD4]" aria-hidden="true" />
+                {subtitlesOn ? 'Altyazı' : 'Altyazı Kapalı'}
               </button>
             </div>
 
-            {/* Bottom Overlay Caption + Play Controls */}
-            <div className="absolute bottom-0 inset-x-0 p-4 sm:p-5 space-y-3 text-white">
-              <div className="space-y-1">
-                <div className="font-display text-lg sm:text-xl font-extrabold leading-snug">
+            <div className="absolute bottom-0 inset-x-0 p-3 sm:p-4 space-y-1.5 sm:space-y-2.5 text-white">
+              <div className="space-y-0.5 sm:space-y-1">
+                <div className="font-display text-sm sm:text-lg font-extrabold leading-tight">
                   {activeSlide.heading}
                 </div>
                 {subtitlesOn && (
-                  <p className="rounded-lg bg-black/75 px-3 py-2 text-xs sm:text-sm text-white leading-relaxed">
+                  <p className="rounded-lg bg-black/70 px-2.5 py-1 text-[11px] sm:text-xs text-white leading-snug line-clamp-2">
                     {activeSlide.subtitle}
                   </p>
                 )}
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -702,15 +473,15 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
                         stopAllAudio(true);
                       }
                     }}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[#0D6E6E] hover:bg-[#0A5454] px-4 py-2 text-xs sm:text-sm font-extrabold text-white cursor-pointer"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl bg-[#0D6E6E] hover:bg-[#0A5454] px-3.5 py-2 text-xs font-extrabold text-white cursor-pointer"
                   >
                     {slidePlaying ? (
                       <>
-                        <Pause className="w-4 h-4" aria-hidden="true" /> Videoyu Duraklat
+                        <Pause className="w-3.5 h-3.5" aria-hidden="true" /> Duraklat
                       </>
                     ) : (
                       <>
-                        <Play className="w-4 h-4 fill-current" aria-hidden="true" /> Videolu Anlatımı Oynat
+                        <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" /> Videoyu Oynat
                       </>
                     )}
                   </button>
@@ -720,27 +491,27 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
                       setSlideIdx(0);
                       setSlidePlaying(true);
                     }}
-                    aria-label="Görsel anlatımı baştan başlat"
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                    aria-label="Baştan oynat"
+                    className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 text-white cursor-pointer"
                   >
-                    <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
 
                 {videoSlides.length > 1 && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5">
                     {videoSlides.map((sl, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => setSlideIdx(idx)}
                         aria-label={`${sl.timeLabel}: ${sl.heading}`}
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center cursor-pointer"
+                        className="min-h-[36px] min-w-[30px] flex items-center justify-center cursor-pointer"
                       >
                         <span
                           className={cn(
-                            'block h-2.5 rounded-full transition-all',
-                            idx === slideIdx ? 'w-6 bg-[#5EEAD4]' : 'w-2.5 bg-white/50'
+                            'block h-2 rounded-full transition-all',
+                            idx === slideIdx ? 'w-5 bg-[#5EEAD4]' : 'w-2 bg-white/50'
                           )}
                         />
                       </button>
@@ -753,17 +524,98 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
         )}
       </div>
 
-      {/* 3. VERBATIM ACCESSIBLE TRANSCRIPT (Always visible for Deaf, Hard-of-Hearing & Screen Readers) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-2">
-        <h2 className="font-display text-base font-bold text-[#0B192C]">
-          Sesli ve Görüntülü Anlatım Metni
+      {/* 2. SINGLE SLEEK VOICE BAR (Short, Crisp Label — Zero Clutter!) */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={toggleVoiceNarration}
+          aria-pressed={isSpeaking}
+          className={cn(
+            'flex-1 min-h-[52px] rounded-xl px-4 py-3 flex items-center justify-center gap-2.5 font-display font-extrabold text-base transition-colors cursor-pointer shadow-xs',
+            isSpeaking
+              ? 'bg-[#B91C1C] hover:bg-red-800 text-white'
+              : 'bg-[#0D6E6E] hover:bg-[#0A5454] text-white'
+          )}
+        >
+          {isSpeaking ? (
+            <>
+              <VolumeX className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>Sesi Durdur</span>
+            </>
+          ) : (
+            <>
+              <Volume2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>Sesli Dinle</span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSpeechRate((r) => (r === 1 ? 0.85 : 1))}
+          aria-pressed={speechRate === 0.85}
+          className={cn(
+            'min-h-[52px] rounded-xl border px-3.5 text-xs font-extrabold transition-colors cursor-pointer shrink-0',
+            speechRate === 0.85
+              ? 'border-[#0B192C] bg-[#0B192C] text-white'
+              : 'border-slate-200 bg-white text-[#0B192C]'
+          )}
+        >
+          {speechRate === 0.85 ? '0.85x' : '1.0x'}
+        </button>
+
+        {speechCmdAvailable && (
+          <button
+            type="button"
+            onClick={handleStartVoiceCommand}
+            aria-pressed={listeningCommand}
+            aria-label={listeningCommand ? 'Sesli Komut Dinleniyor' : 'Sesli Komut'}
+            className={cn(
+              'min-h-[52px] min-w-[52px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer shrink-0',
+              listeningCommand
+                ? 'border-[#B91C1C] bg-[#B91C1C] text-white'
+                : 'border-slate-200 bg-white text-[#0B192C]'
+            )}
+          >
+            <Mic className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {commandFeedback && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl bg-white border border-slate-200 px-3.5 py-2 text-xs font-semibold text-[#0B192C]"
+        >
+          {commandFeedback}
+        </div>
+      )}
+
+      {resolvedAudio && (
+        <audio
+          ref={audioElRef}
+          controls
+          {...(!aboveTheFold ? ({ loading: 'lazy' } as Record<string, string>) : {})}
+          preload="metadata"
+          src={resolvedAudio}
+          onEnded={() => setIsSpeaking(false)}
+          aria-label={`${title} ses kaydı`}
+          className="h-10 w-full"
+        />
+      )}
+
+      {/* 3. CLEAN WRITTEN EXPLANATION CARD */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-1.5">
+        <h2 className="font-display text-sm font-bold text-[#0B192C]">
+          Yazılı Anlatım
         </h2>
-        <p className="text-sm sm:text-base leading-relaxed text-slate-700">
+        <p className="text-sm leading-relaxed text-slate-700">
           {sentences.map((sentence, idx) => (
             <span
               key={idx}
               className={cn(
-                'rounded px-1 py-0.5 mr-1 transition-colors',
+                'rounded px-0.5 mr-1 transition-colors',
                 isSpeaking && idx === activeSentenceIdx
                   ? 'bg-[#CCFBF1] text-[#0B192C] font-bold'
                   : ''

@@ -11,33 +11,10 @@ import {
   PhoneCall,
   ShieldAlert,
 } from 'lucide-react';
-import { useAcilora, type TriageTone } from '@/store/aciloraStore';
+import { useAcilora } from '@/store/aciloraStore';
 import { VoiceAndVideoGuide } from '@/components/media/VoiceAndVideoGuide';
 import { HAPTIC_PATTERNS, triggerHaptic } from '@/lib/blindAccessibility';
 import { cn, startAppViewTransition } from '@/lib/utils';
-
-const TONE_BADGES: Record<TriageTone, { text: string; classes: string }> = {
-  overview: {
-    text: 'ANA GİRİŞ TÜM SÜREÇ REHBERİ',
-    classes: 'bg-[#0D6E6E] text-white',
-  },
-  red: {
-    text: 'KRİTİK / KIRMIZI ÖNCELİK',
-    classes: 'bg-[#B91C1C] text-white',
-  },
-  amber: {
-    text: 'SARI ALAN / DİKKAT',
-    classes: 'bg-[#92400E] text-white',
-  },
-  green: {
-    text: 'YEŞİL ALAN / MUAYENE & ÇIKIŞ',
-    classes: 'bg-[#065F46] text-white',
-  },
-  teal: {
-    text: 'KAYIT & TRİYAJ REHBERİ',
-    classes: 'bg-[#0B192C] text-white',
-  },
-};
 
 export const StationGuidePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -122,104 +99,74 @@ export const StationGuidePage: React.FC = () => {
     (a) => a.active && (a.targetSlug === 'all' || a.targetSlug === guide.slug)
   );
   const urgentVoicePrefix = activeAlerts.map((a) => `${a.title}. ${a.message}`).join(' ');
-  const badge = TONE_BADGES[guide.triageTone] || TONE_BADGES.teal;
   const otherGuides = guides.filter((g) => g.id !== guide.id);
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-5 space-y-5">
-      {/* Back to All Videos & Guides */}
+    <div className="mx-auto max-w-2xl px-4 py-4 space-y-4">
+      {/* Compact Back Link */}
       <div className="flex items-center justify-between gap-2">
         <Link
           to="/"
-          className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-[#0B192C] hover:border-[#0D6E6E]"
+          className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#0B192C] hover:border-[#0D6E6E]"
         >
-          <ArrowLeft className="w-4 h-4 text-[#0D6E6E]" aria-hidden="true" />
-          Tüm Videolar ve Bölümler
+          <ArrowLeft className="w-3.5 h-3.5 text-[#0D6E6E]" aria-hidden="true" />
+          Tüm Rehberler
         </Link>
-        <span className="font-mono text-xs font-bold text-slate-500">
-          {guide.qrCodeLabel}
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600">
+          <MapPin className="w-3.5 h-3.5 text-[#0D6E6E]" aria-hidden="true" />
+          {guide.locationLabel}
         </span>
       </div>
 
-      {/* Live Urgent Alerts (role="alert" for screen readers) */}
+      {/* Slim Urgent Alert Strip */}
       {activeAlerts.length > 0 && (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {activeAlerts.map((al) => (
             <div
               key={al.id}
               role="alert"
               className={cn(
-                'rounded-2xl p-4 flex items-start gap-3 shadow-sm text-white',
+                'rounded-xl px-3.5 py-2.5 flex items-start gap-2.5 text-white',
                 al.severity === 'critical'
-                  ? 'bg-[#DC2626]'
+                  ? 'bg-[#B91C1C]'
                   : al.severity === 'warning'
-                  ? 'bg-[#D97706]'
+                  ? 'bg-[#92400E]'
                   : 'bg-[#0B192C]'
               )}
             >
-              <ShieldAlert className="w-6 h-6 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="space-y-0.5">
-                <div className="font-mono text-xs font-extrabold uppercase tracking-wider">
-                  {al.title}
-                </div>
-                <p className="text-sm sm:text-base font-semibold leading-snug">
-                  {al.message}
-                </p>
-              </div>
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <p className="text-xs sm:text-sm font-semibold leading-snug">
+                {al.message}
+              </p>
             </div>
           ))}
         </div>
       )}
 
-      {/* Title & Location Card */}
-      <article className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className={cn('rounded-lg px-3 py-1 font-mono text-xs font-bold', badge.classes)}>
-            {badge.text}
-          </span>
-          <span className="text-xs font-mono font-semibold text-[#0D6E6E]">
-            {guide.durationLabel}
-          </span>
-        </div>
-
-        <h1
-          id="page-main-heading"
-          tabIndex={-1}
-          className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B192C] leading-tight outline-none"
-        >
-          {guide.title}
-        </h1>
-
-        <div className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600">
-          <MapPin className="w-4 h-4 text-[#0D6E6E] shrink-0" aria-hidden="true" />
-          <span>{guide.locationLabel}</span>
-        </div>
-
-        <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
-          {guide.summary}
-        </p>
-      </article>
+      {/* Clean Concise Heading */}
+      <h1
+        id="page-main-heading"
+        tabIndex={-1}
+        className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] leading-tight outline-none"
+      >
+        {guide.title}
+      </h1>
 
       {/* Optional CPR 110 BPM Metronome */}
       {guide.hasCprMetronome && (
-        <div className="rounded-2xl bg-[#0B192C] p-4 sm:p-5 text-white flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
+        <div className="rounded-2xl bg-[#0B192C] p-4 text-white flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
             <div
               aria-hidden="true"
               className={cn(
-                'w-12 h-12 rounded-full flex items-center justify-center font-mono font-extrabold text-sm transition-transform',
-                beatPulse ? 'scale-115 bg-[#DC2626]' : 'bg-white/15 text-[#5EEAD4]'
+                'w-10 h-10 rounded-full flex items-center justify-center font-mono font-extrabold text-xs transition-transform shrink-0',
+                beatPulse ? 'scale-115 bg-[#B91C1C]' : 'bg-white/15 text-[#5EEAD4]'
               )}
             >
-              {metronomeActive ? `${beatCount}/30` : '110'}
+              {metronomeActive ? `${beatCount}` : '110'}
             </div>
-            <div>
-              <div className="font-display text-base font-bold">
-                Kalp Masajı Sesli Ritim Sayacı (110 Bası/Dk)
-              </div>
-              <p className="text-xs text-slate-300">
-                Sesli vuruş hızına uyarak göğüs ortasına bası uygulayın.
-              </p>
+            <div className="font-display text-sm font-bold">
+              Kalp Masajı Ritmi (110/dk)
             </div>
           </div>
           <button
@@ -227,17 +174,17 @@ export const StationGuidePage: React.FC = () => {
             onClick={() => setMetronomeActive((m) => !m)}
             aria-pressed={metronomeActive}
             className={cn(
-              'min-h-[48px] inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold cursor-pointer',
-              metronomeActive ? 'bg-[#DC2626] text-white' : 'bg-[#0D6E6E] text-white'
+              'min-h-[42px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold cursor-pointer shrink-0',
+              metronomeActive ? 'bg-[#B91C1C] text-white' : 'bg-[#0D6E6E] text-white'
             )}
           >
-            <Activity className="w-4 h-4" aria-hidden="true" />
-            {metronomeActive ? 'Ritmi Durdur' : '110 BPM Ritmi Başlat'}
+            <Activity className="w-3.5 h-3.5" aria-hidden="true" />
+            {metronomeActive ? 'Durdur' : 'Ritmi Başlat'}
           </button>
         </div>
       )}
 
-      {/* Voice + Video + Transcript */}
+      {/* Video + Voice + Transcript Immediately Visible */}
       <VoiceAndVideoGuide
         title={guide.title}
         imageUrl={guide.imageUrl}

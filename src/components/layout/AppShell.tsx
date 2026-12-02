@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Eye,
@@ -6,17 +6,13 @@ import {
   Hospital,
   PhoneCall,
   QrCode,
-  Volume2,
 } from 'lucide-react';
 import { AciloraLogo } from '@/components/brand/AciloraLogo';
 import { useAcilora } from '@/store/aciloraStore';
 import { cn } from '@/lib/utils';
 
-const CONSENT_KEY = 'acilora_cookie_consent_v1';
-
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { highLegibility, toggleHighLegibility, blindAssistMode, toggleBlindAssistMode } =
-    useAcilora();
+  const { highLegibility, toggleHighLegibility } = useAcilora();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -24,26 +20,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     location.pathname.startsWith('/yonetim-paneli') ||
     location.pathname.startsWith('/admin');
 
-  const [cookieChoice, setCookieChoice] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(CONSENT_KEY);
-    } catch {
-      return null;
-    }
-  });
-
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [location.pathname]);
-
-  const saveConsent = (mode: 'essential' | 'all') => {
-    try {
-      localStorage.setItem(CONSENT_KEY, mode);
-    } catch {
-      // Ignore
-    }
-    setCookieChoice(mode);
-  };
 
   const searchCat = new URLSearchParams(location.search).get('kategori');
 
@@ -57,53 +36,39 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         Ana içeriğe ve sesli anlatıma geç
       </a>
 
-      {/* Compact Mobile-First App Top Bar (Zero Admin Links, Zero Marketing Clutter) */}
+      {/* Compact Mobile-First App Top Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div
           className={cn(
-            'mx-auto px-3 sm:px-4 h-16 flex items-center justify-between gap-1.5 sm:gap-3',
+            'mx-auto px-4 h-14 flex items-center justify-between gap-3',
             isAdminRoute ? 'max-w-5xl' : 'max-w-2xl'
           )}
         >
-          <Link to="/" aria-label="Acilora Ana Giriş Rehberi" className="shrink-0">
+          <Link to="/" aria-label="Acilora Ana Sayfa" className="shrink-0">
             <AciloraLogo variant="primary" size="sm" />
           </Link>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={toggleBlindAssistMode}
-              aria-pressed={blindAssistMode}
-              className={cn(
-                'min-h-[42px] whitespace-nowrap inline-flex items-center gap-1 rounded-xl border px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer',
-                blindAssistMode
-                  ? 'border-[#0B192C] bg-[#0B192C] text-white'
-                  : 'border-slate-300 bg-white text-[#0B192C]'
-              )}
-            >
-              <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{blindAssistMode ? 'Oto-Ses: Açık' : 'Oto-Ses'}</span>
-            </button>
-
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleHighLegibility}
               aria-pressed={highLegibility}
+              aria-label={highLegibility ? 'AA+ Büyük Yazı Açık' : 'AA+ Büyük Yazı'}
               className={cn(
-                'min-h-[42px] whitespace-nowrap inline-flex items-center gap-1 rounded-xl border px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer',
+                'min-h-[38px] inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer',
                 highLegibility
                   ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white'
-                  : 'border-slate-300 bg-white text-[#0B192C]'
+                  : 'border-slate-200 bg-slate-50 text-[#0B192C]'
               )}
             >
               <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{highLegibility ? 'AA+ Açık' : 'AA+'}</span>
+              <span>AA+</span>
             </button>
 
             <a
               href="tel:112"
-              aria-label="112 Acil Çağrı Merkezini Ara"
-              className="min-h-[42px] inline-flex items-center gap-1 rounded-xl bg-[#B91C1C] hover:bg-red-800 px-2.5 sm:px-3.5 py-1.5 text-xs font-extrabold text-white"
+              aria-label="112 Acil Ara"
+              className="min-h-[38px] inline-flex items-center gap-1.5 rounded-xl bg-[#B91C1C] hover:bg-red-800 px-3 py-1.5 text-xs font-extrabold text-white"
             >
               <PhoneCall className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>112</span>
@@ -131,13 +96,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <Link to="/cerez-politikasi" className="min-h-[36px] px-2 inline-flex items-center hover:text-[#0D6E6E]">
               Çerez Politikası
             </Link>
-            <button
-              type="button"
-              onClick={() => setCookieChoice(null)}
-              className="min-h-[36px] px-2 inline-flex items-center hover:text-[#0D6E6E] cursor-pointer"
-            >
-              Çerez Tercihi
-            </button>
           </div>
         </footer>
       )}
@@ -192,38 +150,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </button>
           </div>
         </nav>
-      )}
-
-      {/* Equal-Prominence KVKK Cookie Banner */}
-      {!cookieChoice && (
-        <aside
-          aria-label="Çerez Tercih Bildirimi"
-          className="fixed bottom-20 right-3 left-3 mx-auto max-w-md z-50 rounded-2xl border border-slate-300 bg-white p-4 shadow-xl space-y-3"
-        >
-          <p className="text-xs text-slate-700 leading-relaxed">
-            <strong>Gizlilik Bildirimi:</strong> Yalnızca ses ve büyük yazı erişilebilirlik
-            ayarlarınız için zorunlu yerel depolama kullanılır.{' '}
-            <Link to="/cerez-politikasi" className="text-[#0D6E6E] font-bold underline">
-              Detaylar
-            </Link>
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => saveConsent('essential')}
-              className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-extrabold text-[#0B192C] cursor-pointer"
-            >
-              Yalnızca Zorunlu
-            </button>
-            <button
-              type="button"
-              onClick={() => saveConsent('all')}
-              className="min-h-[42px] rounded-xl bg-[#0D6E6E] px-3 py-2 text-xs font-extrabold text-white cursor-pointer"
-            >
-              Kabul Et
-            </button>
-          </div>
-        </aside>
       )}
     </div>
   );

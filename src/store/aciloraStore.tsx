@@ -57,8 +57,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     category: 'ana-giris',
     triageTone: 'overview',
     isMainEntrance: true,
-    title: 'Acil Servis Ana Giriş — Tüm Süreç Rehberi',
-    locationLabel: 'Acil Servis Ana Giriş Kapısı',
+    title: 'Acil Servis Giriş Rehberi',
+    locationLabel: 'Ana Giriş',
     durationLabel: '01:20 Sesli & Görüntülü Anlatım',
     imageUrl: '/images/acil-giris.webp',
     imageAlt: 'Hastane acil servis ana giriş kapısı ve ambulans yanaşma alanı',
@@ -110,8 +110,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     qrCodeLabel: 'QR-TRIYAJ-01',
     category: 'acil-bolum',
     triageTone: 'teal',
-    title: 'Triyaj ve İlk Değerlendirme Bankosu',
-    locationLabel: 'Giriş Holü • Banko 1',
+    title: 'Triyaj ve Kayıt Bankosu',
+    locationLabel: 'Giriş • Banko 1',
     durationLabel: '00:50 Sesli & Görüntülü',
     imageUrl: '/images/kirmizi-alan.webp',
     imageAlt: 'Hastane acil servis kayıt ve triyaj karşılama bankosu',
@@ -150,8 +150,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     qrCodeLabel: 'QR-KIRMIZI-02',
     category: 'acil-bolum',
     triageTone: 'red',
-    title: 'Kırmızı Alan ve Resüsitasyon Girişi',
-    locationLabel: 'Kırmızı Şerit Koridoru',
+    title: 'Kırmızı Alan Girişi',
+    locationLabel: 'Kırmızı Şerit',
     durationLabel: '00:45 Sesli & Görüntülü',
     imageUrl: '/images/sari-alan.webp',
     imageAlt: 'Acil servis kritik müdahale ekibi hekimi',
@@ -189,8 +189,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     qrCodeLabel: 'QR-SARI-03',
     category: 'acil-bolum',
     triageTone: 'amber',
-    title: 'Sarı Alan Muayene, Kan Alma ve Müşahede',
-    locationLabel: 'Sarı Şerit • Gözlem ve Tedavi Alanı',
+    title: 'Sarı Alan ve Müşahede',
+    locationLabel: 'Sarı Şerit',
     durationLabel: '00:55 Sesli & Görüntülü',
     imageUrl: '/images/ilk-yardim-kit.webp',
     imageAlt: 'Eldivenli sağlık personelinin damar yolu ve enjeksiyon uygulaması',
@@ -229,8 +229,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     qrCodeLabel: 'QR-YESIL-04',
     category: 'acil-bolum',
     triageTone: 'green',
-    title: 'Yeşil Alan Ayaktan Muayene Polikliniği',
-    locationLabel: 'Yeşil Şerit • Muayene Odaları 1-4',
+    title: 'Yeşil Alan Polikliniği',
+    locationLabel: 'Yeşil Şerit',
     durationLabel: '00:40 Sesli & Görüntülü',
     imageUrl: '/images/triyaj.webp',
     imageAlt: 'Beyaz önlüklü ve stetoskoplu acil poliklinik hekimi',
@@ -266,8 +266,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     qrCodeLabel: 'QR-CIKIS-05',
     category: 'acil-bolum',
     triageTone: 'green',
-    title: 'Taburculuk, Epikriz ve Nöbetçi Eczane Rehberi',
-    locationLabel: 'Acil Çıkış Bankosu',
+    title: 'Taburculuk ve Eczane',
+    locationLabel: 'Çıkış Bankosu',
     durationLabel: '00:40 Sesli & Görüntülü',
     imageUrl: '/images/ilk-yardim-ilac.webp',
     imageAlt: 'Reçeteli tablet ilaç paketleri',
@@ -306,8 +306,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     category: 'ilk-yardim',
     triageTone: 'red',
     hasCprMetronome: true,
-    title: 'İlk Yardım: Kalp Durması ve Kalp Masajı (CPR)',
-    locationLabel: 'İlk ve Acil Yardım Rehberi',
+    title: 'Kalp Masajı (CPR)',
+    locationLabel: 'İlk Yardım',
     durationLabel: '110 Bası/Dk Sesli Ritimli',
     imageUrl: '/images/radyoloji-lab.webp',
     imageAlt: 'Kalp anatomisi ve elektrokardiyografi ritim çizelgesi',
@@ -347,8 +347,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     qrCodeLabel: 'QR-ILKYARDIM-HML',
     category: 'ilk-yardim',
     triageTone: 'red',
-    title: 'İlk Yardım: Boğulma ve Heimlich Manevrası',
-    locationLabel: 'İlk ve Acil Yardım Rehberi',
+    title: 'Boğulma ve Heimlich Manevrası',
+    locationLabel: 'İlk Yardım',
     durationLabel: '5 Sırt Vuruşu + 5 Karın Basısı',
     imageUrl: '/images/yesil-alan.webp',
     imageAlt: 'Acil ilk yardım sağlık uzmanı',
@@ -387,8 +387,8 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     qrCodeLabel: 'QR-ILKYARDIM-KNM',
     category: 'ilk-yardim',
     triageTone: 'amber',
-    title: 'İlk Yardım: Şiddetli Kanama ve Yanık Müdahalesi',
-    locationLabel: 'İlk ve Acil Yardım Rehberi',
+    title: 'Kanama ve Yanık Müdahalesi',
+    locationLabel: 'İlk Yardım',
     durationLabel: 'Temel Travma İlk Yardımı',
     imageUrl: '/images/taburcu-eczane.webp',
     imageAlt: 'Tıbbi ilk yardım ve tedavi malzemeleri',
@@ -457,11 +457,29 @@ interface AciloraContextValue extends PlatformState {
 
 const AciloraContext = createContext<AciloraContextValue | null>(null);
 
+const LEGACY_VERBOSE_TITLES = new Set([
+  'Acil Servis Ana Giriş — Tüm Süreç Rehberi',
+  'Triyaj ve İlk Değerlendirme Bankosu',
+  'Kırmızı Alan ve Resüsitasyon Girişi',
+  'Sarı Alan Muayene, Kan Alma ve Müşahede',
+  'Yeşil Alan Ayaktan Muayene Polikliniği',
+  'Taburculuk, Epikriz ve Nöbetçi Eczane Rehberi',
+  'İlk Yardım: Kalp Durması ve Kalp Masajı (CPR)',
+  'İlk Yardım: Boğulma ve Heimlich Manevrası',
+  'İlk Yardım: Şiddetli Kanama ve Yanık Müdahalesi',
+]);
+
 function enrichGuidesWithDefaults(items: GuideItem[]): GuideItem[] {
   return items.map((item) => {
-    if (item.blindDirection !== undefined) return item;
     const def = DEFAULT_GUIDES.find((d) => d.slug === item.slug || d.id === item.id);
-    return def?.blindDirection ? { ...item, blindDirection: def.blindDirection } : item;
+    if (!def) return item;
+    const isUnmodifiedLegacyTitle = LEGACY_VERBOSE_TITLES.has(item.title);
+    return {
+      ...item,
+      title: isUnmodifiedLegacyTitle ? def.title : item.title,
+      locationLabel: isUnmodifiedLegacyTitle ? def.locationLabel : item.locationLabel,
+      blindDirection: item.blindDirection ?? def.blindDirection,
+    };
   });
 }
 
