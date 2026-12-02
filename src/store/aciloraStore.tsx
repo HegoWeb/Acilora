@@ -20,6 +20,7 @@ export interface GuideItem {
   triageTone: TriageTone;
   isMainEntrance?: boolean;
   hasCprMetronome?: boolean;
+  hasBreathingPacer?: boolean;
   title: string;
   locationLabel: string;
   durationLabel: string;
@@ -421,6 +422,49 @@ export const DEFAULT_GUIDES: GuideItem[] = [
       },
     ],
   },
+  {
+    id: 'g-10',
+    slug: 'kaygi-ve-panik',
+    qrCodeLabel: 'QR-ILKYARDIM-PNK',
+    category: 'ilk-yardim',
+    triageTone: 'green',
+    hasBreathingPacer: true,
+    title: 'Kaygı ve Panik Kontrolü',
+    locationLabel: 'İlk Yardım',
+    durationLabel: '01:20 Nefes Rehberi',
+    imageUrl: '/images/yesil-alan.webp',
+    imageAlt: 'Hastaya sakinleştirici nefes egzersizi yaptıran sağlık uzmanı',
+    summary:
+      'Yoğun kaygı, çarpıntı ve panik anında nefesi düzenleyerek kalp hızını sakinleştiren adım adım rehber.',
+    audioScript:
+      'Şu an güvendesiniz. Lütfen omuzlarınızı gevşetin ve sadece sesime odaklanın. Burnunuzdan dört saniye boyunca derin ve sakin bir nefes alın. Şimdi bir mumu yavaşça üfler gibi ağzınızdan sekiz saniyede nefesinizi bırakın. Göğüs ağrısı kolunuza veya çenenize yayılıyorsa derhal Kırmızı Alan görevlisine haber veriniz.',
+    steps: [
+      'Dik ama rahat bir pozisyonda oturun ve omuzlarınızı serbest bırakın.',
+      'Burnunuzdan 4 saniye boyunca yavaş ve derin nefes alın.',
+      'Ağzınızdan 8 saniye boyunca yavaşça nefesinizi verin.',
+      'Şikayetiniz geçmez veya göğüs baskısı eşlik ederse hemen hemşireye bildiriniz.',
+    ],
+    videoSlides: [
+      {
+        timeLabel: 'Adım 1/3',
+        heading: 'Şu An Güvendesiniz',
+        subtitle: 'Omuzlarınızı gevşetin ve yalnızca nefes alışverişinize odaklanın.',
+        imageUrl: '/images/yesil-alan.webp',
+      },
+      {
+        timeLabel: 'Adım 2/3',
+        heading: '4 Saniye Burnunuzdan Derin Nefes Alın',
+        subtitle: 'Burnunuzdan 4 saniye boyunca sakin ve derin bir nefes çekin.',
+        imageUrl: '/images/triyaj.webp',
+      },
+      {
+        timeLabel: 'Adım 3/3',
+        heading: '8 Saniyede Yavaşça Nefesinizi Bırakın',
+        subtitle: 'Bir mumu üfler gibi 8 saniyede nefesinizi yavaşça verin.',
+        imageUrl: '/images/acil-giris.webp',
+      },
+    ],
+  },
 ];
 
 export const DEFAULT_ALERTS: UrgentAlert[] = [
@@ -470,7 +514,7 @@ const LEGACY_VERBOSE_TITLES = new Set([
 ]);
 
 function enrichGuidesWithDefaults(items: GuideItem[]): GuideItem[] {
-  return items.map((item) => {
+  const mapped = items.map((item) => {
     const def = DEFAULT_GUIDES.find((d) => d.slug === item.slug || d.id === item.id);
     if (!def) return item;
     const isUnmodifiedLegacyTitle = LEGACY_VERBOSE_TITLES.has(item.title);
@@ -479,8 +523,14 @@ function enrichGuidesWithDefaults(items: GuideItem[]): GuideItem[] {
       title: isUnmodifiedLegacyTitle ? def.title : item.title,
       locationLabel: isUnmodifiedLegacyTitle ? def.locationLabel : item.locationLabel,
       blindDirection: item.blindDirection ?? def.blindDirection,
+      hasBreathingPacer: item.hasBreathingPacer ?? def.hasBreathingPacer,
     };
   });
+  const panicDef = DEFAULT_GUIDES.find((d) => d.slug === 'kaygi-ve-panik');
+  if (panicDef && !mapped.some((m) => m.slug === 'kaygi-ve-panik')) {
+    mapped.push(panicDef);
+  }
+  return mapped;
 }
 
 function loadInitialState(): PlatformState {
