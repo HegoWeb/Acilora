@@ -16,16 +16,22 @@ function resolvePort() {
       const parsed = Number(args[i + 1]);
       if (Number.isFinite(parsed) && parsed > 0) return parsed;
     }
+    if (args[i].startsWith('-p') && args[i].length > 2) {
+      const parsed = Number(args[i].slice(2));
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
     if (args[i].startsWith('--port=')) {
       const parsed = Number(args[i].split('=')[1]);
       if (Number.isFinite(parsed) && parsed > 0) return parsed;
     }
   }
-  return Number(process.env.PORT) || 4173;
+  const envPort = Number(process.env.PORT || process.env.APP_PORT);
+  if (Number.isFinite(envPort) && envPort > 0) return envPort;
+  return projectRoot.startsWith('/home/forge/') ? 3047 : 4173;
 }
 
 const PORT = resolvePort();
-const HOST = process.env.HOST || '127.0.0.1';
+const EXPLICIT_HOST = process.env.HOST || '';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -85,6 +91,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Acilora Server aktif: http://${HOST}:${PORT}/`);
-});
+const onReady = () => {
+  console.log(`Acilora Server aktif: http://${EXPLICIT_HOST || '127.0.0.1'}:${PORT}/`);
+};
+
+if (EXPLICIT_HOST) {
+  server.listen(PORT, EXPLICIT_HOST, onReady);
+} else {
+  server.listen(PORT, onReady);
+}

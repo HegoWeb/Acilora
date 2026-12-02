@@ -84,11 +84,13 @@ export function createAciloraCdnMiddleware(projectRoot) {
   const imagesDir = path.join(cdnRoot, 'images');
   const videosDir = path.join(cdnRoot, 'videos');
   const audioDir = path.join(cdnRoot, 'audio');
+  const tmpChunksDir = path.join(storageRoot, 'tmp-chunks');
   const manifestPath = path.join(storageRoot, 'cdn-manifest.json');
   const statePath = path.join(storageRoot, 'platform-state.json');
   const adminAccountPath = path.join(storageRoot, 'admin-account.json');
+  const sessionsPath = path.join(storageRoot, 'sessions.json');
 
-  [storageRoot, cdnRoot, imagesDir, videosDir, audioDir].forEach((dir) => {
+  [storageRoot, cdnRoot, imagesDir, videosDir, audioDir, tmpChunksDir].forEach((dir) => {
     fs.mkdirSync(dir, { recursive: true });
   });
 
@@ -116,8 +118,35 @@ export function createAciloraCdnMiddleware(projectRoot) {
 
   ensureAdminAccount();
 
-  // Active server sessions & brute-force rate limiter
+  // Active server sessions (persisted across releases) & brute-force rate limiter
   const sessions = new Map();
+  try {
+    if (fs.existsSync(sessionsPath)) {
+      const saved = JSON.parse(fs.readFileSync(sessionsPath, 'utf8'));
+      const nowInit = Date.now();
+      Object.entries(saved || {}).forEach(([tok, val]) => {
+        if (val && typeof val === 'object' && val.expiresAt > nowInit) {
+          sessions.set(tok, val);
+        }
+      });
+    }
+  } catch {
+    // Ignore corrupt session cache
+  }
+
+  const persistSessions = () => {
+    try {
+      const nowTs = Date.now();
+      const obj = {};
+      for (const [tok, val] of sessions.entries()) {
+        if (val.expiresAt > nowTs) obj[tok] = val;
+      }
+      fs.writeFileSync(sessionsPath, JSON.stringify(obj), 'utf8');
+    } catch {
+      // Ignore write error
+    }
+  };
+
   const loginAttempts = new Map();
 
   const getAuthenticatedSession = (req) => {
@@ -168,7 +197,11 @@ export function createAciloraCdnMiddleware(projectRoot) {
       }
 
       if (pathname === '/api/auth/login' && req.method === 'POST') {
-        const clientIp = String(req.socket?.remoteAddress || 'local');
+        const forwardedIp = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+        const clientIp = forwardedIp || String(req.socket?.remoteAddress || 'local');
+        const isHttps =
+          String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https' ||
+          Boolean(req.socket?.encrypted);
         const now = Date.now();
         const attemptInfo = loginAttempts.get(clientIp) || { count: 0, resetAt: now + 60_000 };
         if (now > attemptInfo.resetAt) {
@@ -208,12 +241,14 @@ export function createAciloraCdnMiddleware(projectRoot) {
           role: account.role,
           expiresAt: now + maxAgeSec * 1000,
         });
+        persistSessions();
 
         const cookieParts = [
           `${SESSION_COOKIE_NAME}=${token}`,
           'Path=/',
           'HttpOnly',
           'SameSite=Strict',
+          isHttps ? 'Secure' : '',
           remember ? `Max-Age=${maxAgeSec}` : '',
         ].filter(Boolean);
         res.setHeader('Set-Cookie', cookieParts.join('; '));
@@ -226,7 +261,10 @@ export function createAciloraCdnMiddleware(projectRoot) {
 
       if (pathname === '/api/auth/logout' && req.method === 'POST') {
         const sess = getAuthenticatedSession(req);
-        if (sess) sessions.delete(sess.token);
+        if (sess) {
+          sessions.delete(sess.token);
+          persistSessions();
+        }
         res.setHeader(
           'Set-Cookie',
           `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`
@@ -262,6 +300,7 @@ export function createAciloraCdnMiddleware(projectRoot) {
         fs.writeFileSync(adminAccountPath, JSON.stringify(updated, null, 2), 'utf8');
         sess.email = updated.email;
         sessions.set(sess.token, sess);
+        persistSessions();
 
         return sendJson(res, 200, {
           ok: true,
@@ -328,7 +367,99 @@ export function createAciloraCdnMiddleware(projectRoot) {
         return fs.createReadStream(targetPath).pipe(res);
       }
 
-      /* 2. PROTECTED ADMIN MEDIA UPLOADS */
+      /* 2. PROTECTED ADMIN MEDIA UPLOADS (Direct + Chunked Nginx-Safe Upload) */
+      if (req.method === 'POST' && pathname === '/api/cdn/upload-chunk') {
+        if (!getAuthenticatedSession(req)) {
+          return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
+        }
+        const uploadId = String(req.headers['x-upload-id'] || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        const chunkIndex = Number(req.headers['x-chunk-index'] || 0);
+        const totalChunks = Number(req.headers['x-total-chunks'] || 1);
+        const mediaKind = String(req.headers['x-media-kind'] || 'video');
+        if (!uploadId || totalChunks < 1 || totalChunks > 300) {
+          return sendJson(res, 400, { error: 'Geçersiz parça bilgisi.' });
+        }
+
+        const chunkBuf = await readRawBody(req, 900 * 1024);
+        const tempFile = path.join(tmpChunksDir, `${uploadId}.part`);
+        if (chunkIndex === 0 && fs.existsSync(tempFile)) {
+          fs.unlinkSync(tempFile);
+        }
+        fs.appendFileSync(tempFile, chunkBuf);
+
+        const currentStat = fs.statSync(tempFile);
+        if (currentStat.size > MAX_MEDIA_BYTES) {
+          fs.unlinkSync(tempFile);
+          return sendJson(res, 413, { error: 'Dosya boyutu izin verilen sınırı aştı.' });
+        }
+
+        if (chunkIndex + 1 < totalChunks) {
+          return sendJson(res, 200, { ok: true, receivedChunk: chunkIndex });
+        }
+
+        // Final chunk arrived — process complete file
+        const fullBuf = fs.readFileSync(tempFile);
+        fs.unlinkSync(tempFile);
+
+        const origName = decodeURIComponent(String(req.headers['x-file-name'] || 'medya'));
+        const origBytesHeader = Number(req.headers['x-original-bytes']) || fullBuf.length;
+        const mimeHeader = String(req.headers['x-media-mime'] || '').toLowerCase();
+
+        if (mediaKind === 'image') {
+          const converted = await sharp(fullBuf)
+            .rotate()
+            .resize({ width: 1280, height: 720, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 80, effort: 5, smartSubsample: true })
+            .toBuffer({ resolveWithObject: true });
+
+          const filename = `${safeSlug(origName)}-${Date.now()}.webp`;
+          fs.writeFileSync(path.join(imagesDir, filename), converted.data);
+          const item = {
+            id: `img-${Date.now()}`,
+            type: 'image',
+            url: `/cdn/images/${filename}`,
+            originalBytes: origBytesHeader,
+            cdnBytes: converted.info.size,
+            format: 'webp',
+            createdAt: new Date().toISOString(),
+          };
+          appendManifestItem(item);
+          return sendJson(res, 200, item);
+        }
+
+        const isVideo = mediaKind !== 'audio';
+        let ext = isVideo ? '.webm' : '.mp3';
+        if (isVideo) {
+          ext =
+            mimeHeader.includes('mp4') || origName.toLowerCase().endsWith('.mp4')
+              ? '.mp4'
+              : '.webm';
+        } else if (mimeHeader.includes('wav') || origName.toLowerCase().endsWith('.wav')) {
+          ext = '.wav';
+        } else if (mimeHeader.includes('ogg') || origName.toLowerCase().endsWith('.ogg')) {
+          ext = '.ogg';
+        } else if (mimeHeader.includes('mp4') || origName.toLowerCase().endsWith('.m4a')) {
+          ext = '.m4a';
+        }
+
+        const folder = isVideo ? 'videos' : 'audio';
+        const filename = `${safeSlug(origName)}-${Date.now()}${ext}`;
+        const outDir = isVideo ? videosDir : audioDir;
+        fs.writeFileSync(path.join(outDir, filename), fullBuf);
+
+        const item = {
+          id: `med-${Date.now()}`,
+          type: isVideo ? 'video' : 'audio',
+          url: `/cdn/${folder}/${filename}`,
+          originalBytes: origBytesHeader,
+          cdnBytes: fullBuf.length,
+          format: ext.slice(1),
+          createdAt: new Date().toISOString(),
+        };
+        appendManifestItem(item);
+        return sendJson(res, 200, item);
+      }
+
       if (req.method === 'POST' && pathname === '/api/cdn/upload-image') {
         if (!getAuthenticatedSession(req)) {
           return sendJson(res, 401, { error: 'Yetkisiz işlem.' });

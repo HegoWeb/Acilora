@@ -222,6 +222,61 @@ function xhrSend(
   });
 }
 
+const CHUNK_SIZE_BYTES = 700 * 1024; // 700 KB per request — bypasses 1 MB reverse-proxy body limits
+
+async function sendMediaNginxSafe(
+  directEndpoint: string,
+  mediaKind: 'image' | 'video' | 'audio',
+  blob: Blob,
+  fileName: string,
+  originalBytes: number,
+  mimeType: string,
+  onPct?: (pct: number) => void
+): Promise<Record<string, unknown>> {
+  if (blob.size <= CHUNK_SIZE_BYTES) {
+    return xhrSend(
+      directEndpoint,
+      blob,
+      {
+        'Content-Type': mimeType,
+        'X-File-Name': encodeURIComponent(fileName),
+        'X-Original-Bytes': String(originalBytes),
+      },
+      onPct
+    );
+  }
+
+  const totalChunks = Math.ceil(blob.size / CHUNK_SIZE_BYTES);
+  const uploadId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  let lastResp: Record<string, unknown> = {};
+
+  for (let idx = 0; idx < totalChunks; idx++) {
+    const start = idx * CHUNK_SIZE_BYTES;
+    const end = Math.min(blob.size, start + CHUNK_SIZE_BYTES);
+    const slice = blob.slice(start, end);
+
+    lastResp = await xhrSend(
+      '/api/cdn/upload-chunk',
+      slice,
+      {
+        'Content-Type': 'application/octet-stream',
+        'X-Upload-Id': uploadId,
+        'X-Chunk-Index': String(idx),
+        'X-Total-Chunks': String(totalChunks),
+        'X-Media-Kind': mediaKind,
+        'X-Media-Mime': mimeType,
+        'X-File-Name': encodeURIComponent(fileName),
+        'X-Original-Bytes': String(originalBytes),
+      },
+      (chunkPct) => {
+        const overall = Math.round(((idx + chunkPct / 100) / totalChunks) * 100);
+        onPct?.(Math.min(100, overall));
+      }
+    );
+  }
+
+  return lastResp;
+}
 export async function uploadImageSilently(
   file: File,
   onProgress?: (msg: string) => void
@@ -244,11 +299,14 @@ export async function uploadImageSilently(
     };
   }
 
-  const resp = await xhrSend('/api/cdn/upload-image', webpBlob, {
-    'Content-Type': 'image/webp',
-    'X-File-Name': encodeURIComponent(file.name),
-    'X-Original-Bytes': String(file.size),
-  });
+  const resp = await sendMediaNginxSafe(
+    '/api/cdn/upload-image',
+    'image',
+    webpBlob,
+    file.name,
+    file.size,
+    'image/webp'
+  );
   return { url: String(resp.url) };
 }
 
@@ -298,14 +356,13 @@ export async function uploadVideoSilently(
       ? file.name.replace(/\.[^.]+$/, '') + '.webm'
       : file.name;
 
-  const resp = await xhrSend(
+  const resp = await sendMediaNginxSafe(
     '/api/cdn/upload-video',
+    'video',
     optimized,
-    {
-      'Content-Type': optimized.type || 'video/mp4',
-      'X-File-Name': encodeURIComponent(extName),
-      'X-Original-Bytes': String(file.size),
-    },
+    extName,
+    file.size,
+    optimized.type || 'video/mp4',
     (pct) => onProgress?.(`Video yükleniyor (%${pct})...`)
   );
   return { url: String(resp.url) };
@@ -315,14 +372,13 @@ export async function uploadAudioSilently(
   file: File,
   onProgress?: (msg: string) => void
 ): Promise<SilentUploadResult> {
-  const resp = await xhrSend(
+  const resp = await sendMediaNginxSafe(
     '/api/cdn/upload-audio',
+    'audio',
     file,
-    {
-      'Content-Type': file.type || 'audio/mpeg',
-      'X-File-Name': encodeURIComponent(file.name),
-      'X-Original-Bytes': String(file.size),
-    },
+    file.name,
+    file.size,
+    file.type || 'audio/mpeg',
     (pct) => onProgress?.(`Ses yükleniyor (%${pct})...`)
   );
   return { url: String(resp.url) };

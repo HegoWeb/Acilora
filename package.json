@@ -4,8 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/setup-forge-runner.mjs",
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/setup-forge-runner.mjs && tsc -b && vite build",
     "start": "node server/prodServer.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
