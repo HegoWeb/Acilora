@@ -53,8 +53,8 @@ export interface UrgentAlert {
   updatedAt: string;
 }
 
-const STORAGE_KEY = 'acilora_mobile_guides_v4';
-const CHANNEL_NAME = 'acilora_mobile_sync_v4';
+const STORAGE_KEY = 'acilora_mobile_guides_v5';
+const CHANNEL_NAME = 'acilora_mobile_sync_v5';
 
 export const DEFAULT_GUIDES: GuideItem[] = [
   /* 1. ACİL SERVİS SÜRECİ VE HASTA GÜVENLİĞİ (4 VİDEO) */
@@ -87,6 +87,62 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     ],
     importantWarning:
       'Kalp durması, solunum durması, ciddi göğüs ağrısı veya ağır kanamada sıra beklemeden Kırmızı Alana başvurunuz.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-18',
+    slug: 'heimlich-manevrasi',
+    shortLabel: 'Heimlich Manevrası',
+    qrCodeLabel: 'QR-ACIL-018',
+    category: 'acil-surec',
+    triageTone: 'red',
+    title: 'Heimlich Manevrası: Hayat Kurtaran 4 Adım',
+    locationLabel: 'Acil İlk Yardım • Hava Yolu Açma',
+    durationLabel: '01:05',
+    imageUrl: '/images/posters/heimlich-manevrasi.webp?v=2',
+    imageAlt: 'Boğulma anında uygulanan Heimlich manevrasını anlatan sağlık uzmanı',
+    videoUrl: '/videos/heimlich-manevrasi.mp4?v=2',
+    summary:
+      'Nefes borusuna yabancı cisim kaçması sonucu gelişen tam tıkanmada hayat kurtaran 4 temel Heimlich manevrası adımını anlatır.',
+    audioScript:
+      'Heimlich manevrası, nefes borusuna kaçan cismin karına yapılan basınçla dışarı atılmasını sağlayan hayat kurtarıcı uygulamadır. Kişinin arkasına geçip dengeli durun; bir elinizi yumruk yapıp başparmak tarafını göbek deliğinin biraz yukarısına, göğüs kafesinin altına yerleştirin ve diğer elinizle kavrayın. Hızlı ve güçlü şekilde içe ve yukarı doğru J hareketiyle bastırın ve cisim çıkana kadar tekrarlayın. Kişi konuşamıyor, nefes alamıyor ve yüzü morarıyorsa hemen uygulayın ve birinden 112’yi aramasını isteyin.',
+    steps: [
+      'Kişinin arkasına geçin, ayaklarınızı omuz genişliğinde açarak dengeli durun.',
+      'Bir elinizi yumruk yapıp göbek deliğinin biraz üstüne, göğüs kafesinin altına yerleştirin ve diğer elinizle kavrayın.',
+      'Kişiyi kendinize doğru kaldırıyormuş gibi hızlı ve güçlü şekilde içe ve yukarı doğru (J hareketiyle) bastırın.',
+      'Cisim çıkana veya kişi yeniden nefes almaya başlayana kadar hareketi tekrarlayın.',
+      'Kişi öksürebiliyor ve konuşabiliyorsa (kısmi tıkanma) müdahale etmeyip öksürmeye teşvik edin.',
+    ],
+    importantWarning:
+      'Kişi konuşamıyor, nefes alamıyor ve morarıyorsa tam tıkanma vardır; derhal Heimlich manevrasını uygulayın ve 112’yi aratın.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-19',
+    slug: 'acil-servis-kurallari',
+    shortLabel: 'Acil Servis Kuralları',
+    qrCodeLabel: 'QR-ACIL-019',
+    category: 'acil-surec',
+    triageTone: 'teal',
+    title: 'Acil Servis Kuralları: Hasta ve Refakatçi Rehberi',
+    locationLabel: 'Acil Servis Genel Bilgilendirme',
+    durationLabel: '00:57',
+    imageUrl: '/images/posters/acil-servis-kurallari.webp?v=2',
+    imageAlt: 'Acil servis hasta ve refakatçi kurallarını anlatan sağlık personeli',
+    videoUrl: '/videos/acil-servis-kurallari.mp4?v=2',
+    summary:
+      'Hasta güvenliği ve hızlı tıbbi müdahale için acil serviste hasta ve refakatçilerin uyması gereken temel kuralları açıklar.',
+    audioScript:
+      'Ameliyat, anestezi veya tahlil gerekebileceğinden doktor veya hemşire onayı olmadan hiçbir şey yiyip içmeyin. Şikayetlerinizi, kronik hastalıklarınızı, düzenli ilaçlarınızı ve alerjilerinizi eksiksiz anlatın. Hastanın yanında en fazla bir refakatçi bulunsun ve personel yönlendirmedikçe müdahale odalarına girmeyin. Sessizlik, el hijyeni ve maske kurallarına uyarak sağlık ekibinin çalışmasını destekleyin.',
+    steps: [
+      'Tahlil veya müdahale ihtimaline karşı doktor/hemşire onayı olmadan hiçbir şey yiyip içmeyin.',
+      'Kronik hastalıklarınızı, düzenli kullandığınız ilaçları ve alerjilerinizi eksiksiz bildirin.',
+      'Hastanın yanında en fazla 1 refakatçi bulundurun; izinsiz müdahale alanlarına girmeyin.',
+      'Sessizlik, sınırlı telefon kullanımı, el hijyeni ve maske kurallarına uyun.',
+      'İstenen tetkik ve müşahede adımlarına uyun; tedavi reddinde ilgili yasal formu doldurun.',
+    ],
+    importantWarning:
+      'Doktor veya hemşire onayı olmadan kesinlikle su veya yiyecek tüketmeyin.',
     videoSlides: [],
   },
   {
@@ -313,7 +369,61 @@ export const DEFAULT_GUIDES: GuideItem[] = [
     videoSlides: [],
   },
 
-  /* 3. SIK GÖRÜLEN ŞİKAYETLER (4 VİDEO) */
+  /* 3. SIK GÖRÜLEN ŞİKAYETLER (6 VİDEO) */
+  {
+    id: 'v-20',
+    slug: 'yuksek-ates-yonetimi',
+    shortLabel: 'Yüksek Ateş',
+    qrCodeLabel: 'QR-ACIL-020',
+    category: 'sik-sikayetler',
+    triageTone: 'amber',
+    title: 'Yüksek Ateş Yönetimi ve Acil Başvuru',
+    locationLabel: 'Acil Servis ve Evde Bakım',
+    durationLabel: '00:59',
+    imageUrl: '/images/posters/yuksek-ates-yonetimi.webp?v=2',
+    imageAlt: 'Yüksek ateşte doğru uygulama ve acil kriterlerini anlatan sağlık personeli',
+    videoUrl: '/videos/yuksek-ates-yonetimi.mp4?v=2',
+    summary:
+      'Yüksek ateşte ılık uygulama, sıvı alımı, kaçınılması gereken yanlışlar ve 39°C üzeri acil başvuru kriterlerini açıklar.',
+    audioScript:
+      'Ateş vücudun enfeksiyonlara karşı savunma yanıtıdır; üşüseniz bile kalın örtünmeyin, ince pamuklu giyinin ve bol sıvı tüketin. Ateşi düşürmek için soğuk su, buz veya sirkeli su kullanmayın; ılık duş veya ılık bezle pansuman yapın. Ateş 39 derece ve üzerindeyse, 48 saati geçerse veya bilinç bulanıklığı, ense sertliği, nefes darlığı, sürekli kusma ya da döküntü varsa hemen acile başvurun.',
+    steps: [
+      'Üşüme olsa bile kalın örtünmeyin; ince pamuklu kıyafet giyin ve bol sıvı için.',
+      'Soğuk su, buz veya sirkeli su kullanmayın; ılık duş veya ılık suyla pansuman yapın.',
+      'Doktorun önerdiği ateş düşürücüyü belirtilen doz ve saat aralıklarında kullanın.',
+      'Ateş 39°C üzerine çıkarsa veya 48 saatten uzun sürerse acil servise başvurun.',
+    ],
+    importantWarning:
+      '39°C üzeri ateşe bilinç bulanıklığı, ense sertliği, nefes darlığı, durmayan kusma veya döküntü eşlik ediyorsa hemen 112’yi arayın.',
+    videoSlides: [],
+  },
+  {
+    id: 'v-21',
+    slug: 'soguk-alginligi-grip',
+    shortLabel: 'Grip & Soğuk Algınlığı',
+    qrCodeLabel: 'QR-ACIL-021',
+    category: 'sik-sikayetler',
+    triageTone: 'teal',
+    title: 'Soğuk Algınlığı ve Grip Bakım Rehberi',
+    locationLabel: 'Taburculuk ve Evde İyileşme',
+    durationLabel: '01:07',
+    imageUrl: '/images/posters/soguk-alginligi-grip.webp?v=2',
+    imageAlt: 'Soğuk algınlığı ve gripte takip ve evde bakım önerilerini anlatan uzman',
+    videoUrl: '/videos/soguk-alginligi-grip.mp4?v=2',
+    summary:
+      'Soğuk algınlığı ve gripte acil servis takibi, evde dinlenme/sıvı desteği ve yeniden acile başvuru gerektiren durumları anlatır.',
+    audioScript:
+      'Acil servisteki takip süresince sedyenizde dinlenin ve ilaç öncesi alerji bilginizi paylaşın. Taburculuk sonrası ilaçlarınızı düzenli kullanın, bol sıvı tüketin, istirahat edin ve odanızı sık havalandırıp el hijyenine dikkat edin. İlk 3 gün içinde aile hekiminize başvurun; 38,5 derece üzeri düşmeyen ateş, nefes darlığı veya göğüste batma olursa hemen acile gelin.',
+    steps: [
+      'Acil serviste takip boyunca sedyede dinlenin ve alerji geçmişinizi paylaşın.',
+      'Reçete edilen ilaçları doktorunuzun belirttiği saat ve dozda kullanın.',
+      'Bol sıvı tüketin, yatak istirahati yapın ve odanızı düzenli havalandırın.',
+      'Taburculuk sonrası ilk 3 gün içinde kontrol için aile hekiminize başvurun.',
+    ],
+    importantWarning:
+      'Düşmeyen 38,5°C üzeri ateş, nefes darlığı, göğüste batma veya yutkunmayı engelleyen boğaz ağrısında hemen acile başvurun.',
+    videoSlides: [],
+  },
   {
     id: 'v-10',
     slug: 'yuksek-dusuk-tansiyon',

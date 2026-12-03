@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Bone,
   Brain,
+  ClipboardList,
   Droplets,
   FileCheck2,
   Flame,
@@ -14,6 +15,7 @@ import {
   ShieldAlert,
   Sparkles,
   Stethoscope,
+  Thermometer,
   Wind,
   X,
   type LucideIcon,
@@ -38,6 +40,8 @@ function getButtonVisual(item: GuideItem): {
 
   const iconMap: Record<string, { badgeBg: string; Icon: LucideIcon }> = {
     'triyaj-renkli-alanlar': { badgeBg: 'bg-[#0D6E6E]', Icon: Hospital },
+    'heimlich-manevrasi': { badgeBg: 'bg-[#B91C1C]', Icon: Wind },
+    'acil-servis-kurallari': { badgeBg: 'bg-[#0369A1]', Icon: ClipboardList },
     'alerji-guvenligi': { badgeBg: 'bg-[#B45309]', Icon: AlertTriangle },
     'dusmeleri-onleme': { badgeBg: 'bg-[#B45309]', Icon: ShieldAlert },
     'aydinlatilmis-onam': { badgeBg: 'bg-[#0369A1]', Icon: FileCheck2 },
@@ -46,6 +50,8 @@ function getButtonVisual(item: GuideItem): {
     'bayilma-ve-koma': { badgeBg: 'bg-[#B91C1C]', Icon: Activity },
     'yanik-ilk-yardim': { badgeBg: 'bg-[#C2410C]', Icon: Flame },
     'kirik-ve-cikik': { badgeBg: 'bg-[#B45309]', Icon: Bone },
+    'yuksek-ates-yonetimi': { badgeBg: 'bg-[#C2410C]', Icon: Thermometer },
+    'soguk-alginligi-grip': { badgeBg: 'bg-[#0284C7]', Icon: Stethoscope },
     'yuksek-dusuk-tansiyon': { badgeBg: 'bg-[#0369A1]', Icon: Stethoscope },
     'bas-agrisi-vertigo': { badgeBg: 'bg-[#0D6E6E]', Icon: Brain },
     'panik-atak': { badgeBg: 'bg-[#047857]', Icon: Wind },

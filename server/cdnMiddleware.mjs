@@ -86,7 +86,7 @@ export function createAciloraCdnMiddleware(projectRoot) {
   const audioDir = path.join(cdnRoot, 'audio');
   const tmpChunksDir = path.join(storageRoot, 'tmp-chunks');
   const manifestPath = path.join(storageRoot, 'cdn-manifest.json');
-  const statePath = path.join(storageRoot, 'platform-state-v4.json');
+  const statePath = path.join(storageRoot, 'platform-state-v5.json');
   const adminAccountPath = path.join(storageRoot, 'admin-account.json');
   const sessionsPath = path.join(storageRoot, 'sessions.json');
 
