@@ -209,6 +209,15 @@ function xhrSend(
       }
     };
     xhr.onload = () => {
+      if (xhr.status === 401) {
+        window.dispatchEvent(new CustomEvent('acilora:session-expired'));
+        reject(new Error('Oturum süreniz doldu. Lütfen tekrar giriş yapıp dosyayı yeniden seçin.'));
+        return;
+      }
+      if (xhr.status === 413) {
+        reject(new Error('Dosya sunucu sınırını aştı. Lütfen daha küçük bir dosya deneyin.'));
+        return;
+      }
       try {
         const data = JSON.parse(xhr.responseText || '{}');
         if (xhr.status >= 200 && xhr.status < 300) resolve(data);

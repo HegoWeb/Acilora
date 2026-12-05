@@ -78,8 +78,72 @@ function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(keyBuf, derivedBuf);
 }
 
+/**
+ * Persistent storage that survives Forge zero-downtime releases.
+ * Forge deploys every commit into /home/forge/<site>/releases/<id>/, so a storage folder
+ * inside the release is wiped on each deploy. We keep data one level above the releases folder.
+ */
+export function resolveStorageRoot(projectRoot) {
+  if (process.env.ACILORA_STORAGE_DIR) {
+    return path.resolve(process.env.ACILORA_STORAGE_DIR);
+  }
+  let realRoot = projectRoot;
+  try {
+    realRoot = fs.realpathSync(projectRoot);
+  } catch {
+    // Keep unresolved path
+  }
+  const parent = path.dirname(realRoot);
+  if (path.basename(parent) === 'releases') {
+    return path.join(path.dirname(parent), 'acilora-data');
+  }
+  if (path.basename(realRoot) === 'current') {
+    return path.join(path.dirname(realRoot), 'acilora-data');
+  }
+  return path.join(realRoot, 'storage');
+}
+
+function migrateLegacyStorage(legacyRoot, storageRoot) {
+  if (legacyRoot === storageRoot) return;
+  const marker = path.join(storageRoot, '.migrated');
+  if (fs.existsSync(marker)) return;
+
+  // Collect the current release's storage plus older Forge releases (newest first),
+  // so media and settings saved before this fix are not lost.
+  const sources = [];
+  if (fs.existsSync(legacyRoot)) sources.push(legacyRoot);
+  try {
+    const releaseDir = path.dirname(path.dirname(fs.realpathSync(legacyRoot)));
+    if (path.basename(releaseDir) === 'releases') {
+      fs.readdirSync(releaseDir)
+        .map((name) => path.join(releaseDir, name, 'storage'))
+        .filter((p) => p !== legacyRoot && fs.existsSync(p))
+        .map((p) => ({ p, t: fs.statSync(p).mtimeMs }))
+        .sort((a, b) => b.t - a.t)
+        .forEach(({ p }) => sources.push(p));
+    }
+  } catch {
+    // Not a Forge release layout
+  }
+
+  try {
+    fs.mkdirSync(storageRoot, { recursive: true });
+    for (const src of sources) {
+      fs.cpSync(src, storageRoot, { recursive: true, force: false, errorOnExist: false });
+    }
+    fs.writeFileSync(marker, new Date().toISOString(), 'utf8');
+  } catch {
+    // Migration is best-effort
+  }
+}
+
+function base64url(buf) {
+  return Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 export function createAciloraCdnMiddleware(projectRoot) {
-  const storageRoot = path.resolve(projectRoot, 'storage');
+  const storageRoot = resolveStorageRoot(projectRoot);
+  migrateLegacyStorage(path.resolve(projectRoot, 'storage'), storageRoot);
   const cdnRoot = path.join(storageRoot, 'cdn');
   const imagesDir = path.join(cdnRoot, 'images');
   const videosDir = path.join(cdnRoot, 'videos');
@@ -88,7 +152,7 @@ export function createAciloraCdnMiddleware(projectRoot) {
   const manifestPath = path.join(storageRoot, 'cdn-manifest.json');
   const statePath = path.join(storageRoot, 'platform-state-v5.json');
   const adminAccountPath = path.join(storageRoot, 'admin-account.json');
-  const sessionsPath = path.join(storageRoot, 'sessions.json');
+  const sessionSecretPath = path.join(storageRoot, 'session-secret.key');
 
   [storageRoot, cdnRoot, imagesDir, videosDir, audioDir, tmpChunksDir].forEach((dir) => {
     fs.mkdirSync(dir, { recursive: true });
@@ -118,33 +182,55 @@ export function createAciloraCdnMiddleware(projectRoot) {
 
   ensureAdminAccount();
 
-  // Active server sessions (persisted across releases) & brute-force rate limiter
-  const sessions = new Map();
-  try {
-    if (fs.existsSync(sessionsPath)) {
-      const saved = JSON.parse(fs.readFileSync(sessionsPath, 'utf8'));
-      const nowInit = Date.now();
-      Object.entries(saved || {}).forEach(([tok, val]) => {
-        if (val && typeof val === 'object' && val.expiresAt > nowInit) {
-          sessions.set(tok, val);
-        }
-      });
-    }
-  } catch {
-    // Ignore corrupt session cache
-  }
-
-  const persistSessions = () => {
+  /*
+   * Stateless signed sessions (HMAC-SHA256).
+   * Sessions no longer live in process memory, so they survive deploys, PM2 restarts
+   * and multiple server processes. The secret is shared through the persistent storage folder.
+   */
+  const loadSessionSecret = () => {
+    if (process.env.ACILORA_SESSION_SECRET) return process.env.ACILORA_SESSION_SECRET;
     try {
-      const nowTs = Date.now();
-      const obj = {};
-      for (const [tok, val] of sessions.entries()) {
-        if (val.expiresAt > nowTs) obj[tok] = val;
-      }
-      fs.writeFileSync(sessionsPath, JSON.stringify(obj), 'utf8');
+      fs.writeFileSync(sessionSecretPath, crypto.randomBytes(48).toString('hex'), {
+        encoding: 'utf8',
+        flag: 'wx',
+        mode: 0o600,
+      });
     } catch {
-      // Ignore write error
+      // Already exists (created earlier or by a sibling process)
     }
+    return fs.readFileSync(sessionSecretPath, 'utf8').trim();
+  };
+  const sessionSecret = loadSessionSecret();
+
+  const passwordVersion = (account) =>
+    crypto.createHash('sha256').update(String(account.passwordHash || '')).digest('hex').slice(0, 16);
+
+  const signToken = (payloadObj) => {
+    const payload = base64url(JSON.stringify(payloadObj));
+    const sig = base64url(crypto.createHmac('sha256', sessionSecret).update(payload).digest());
+    return `${payload}.${sig}`;
+  };
+
+  const issueSessionCookie = (res, req, account, remember) => {
+    const isHttps =
+      String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https' ||
+      Boolean(req.socket?.encrypted);
+    const maxAgeSec = remember ? 60 * 60 * 24 * 14 : 60 * 60 * 12;
+    const token = signToken({
+      e: account.email.toLowerCase(),
+      v: passwordVersion(account),
+      x: Date.now() + maxAgeSec * 1000,
+      r: remember ? 1 : 0,
+    });
+    const cookieParts = [
+      `${SESSION_COOKIE_NAME}=${token}`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      isHttps ? 'Secure' : '',
+      remember ? `Max-Age=${maxAgeSec}` : '',
+    ].filter(Boolean);
+    res.setHeader('Set-Cookie', cookieParts.join('; '));
   };
 
   const loginAttempts = new Map();
@@ -152,14 +238,29 @@ export function createAciloraCdnMiddleware(projectRoot) {
   const getAuthenticatedSession = (req) => {
     const cookies = parseCookies(req.headers.cookie || '');
     const token = cookies[SESSION_COOKIE_NAME];
-    if (!token) return null;
-    const session = sessions.get(token);
-    if (!session) return null;
-    if (Date.now() > session.expiresAt) {
-      sessions.delete(token);
+    if (!token || !token.includes('.')) return null;
+    const [payload, sig] = token.split('.');
+    const expected = base64url(crypto.createHmac('sha256', sessionSecret).update(payload).digest());
+    const sigBuf = Buffer.from(sig || '');
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+    let data;
+    try {
+      data = JSON.parse(Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    } catch {
       return null;
     }
-    return { token, ...session };
+    if (!data || typeof data.x !== 'number' || Date.now() > data.x) return null;
+    const account = ensureAdminAccount();
+    if (String(data.e) !== account.email.toLowerCase()) return null;
+    if (String(data.v) !== passwordVersion(account)) return null;
+    return {
+      email: account.email,
+      name: account.name,
+      role: account.role,
+      remember: Boolean(data.r),
+      expiresAt: data.x,
+    };
   };
 
   const readManifest = () => {
@@ -199,9 +300,6 @@ export function createAciloraCdnMiddleware(projectRoot) {
       if (pathname === '/api/auth/login' && req.method === 'POST') {
         const forwardedIp = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
         const clientIp = forwardedIp || String(req.socket?.remoteAddress || 'local');
-        const isHttps =
-          String(req.headers['x-forwarded-proto'] || '').toLowerCase() === 'https' ||
-          Boolean(req.socket?.encrypted);
         const now = Date.now();
         const attemptInfo = loginAttempts.get(clientIp) || { count: 0, resetAt: now + 60_000 };
         if (now > attemptInfo.resetAt) {
@@ -233,25 +331,7 @@ export function createAciloraCdnMiddleware(projectRoot) {
         }
 
         loginAttempts.delete(clientIp);
-        const token = crypto.randomBytes(32).toString('hex');
-        const maxAgeSec = remember ? 60 * 60 * 24 * 14 : 60 * 60 * 12;
-        sessions.set(token, {
-          email: account.email,
-          name: account.name,
-          role: account.role,
-          expiresAt: now + maxAgeSec * 1000,
-        });
-        persistSessions();
-
-        const cookieParts = [
-          `${SESSION_COOKIE_NAME}=${token}`,
-          'Path=/',
-          'HttpOnly',
-          'SameSite=Strict',
-          isHttps ? 'Secure' : '',
-          remember ? `Max-Age=${maxAgeSec}` : '',
-        ].filter(Boolean);
-        res.setHeader('Set-Cookie', cookieParts.join('; '));
+        issueSessionCookie(res, req, account, remember);
 
         return sendJson(res, 200, {
           authenticated: true,
@@ -260,14 +340,9 @@ export function createAciloraCdnMiddleware(projectRoot) {
       }
 
       if (pathname === '/api/auth/logout' && req.method === 'POST') {
-        const sess = getAuthenticatedSession(req);
-        if (sess) {
-          sessions.delete(sess.token);
-          persistSessions();
-        }
         res.setHeader(
           'Set-Cookie',
-          `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`
+          `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
         );
         return sendJson(res, 200, { ok: true });
       }
@@ -298,9 +373,8 @@ export function createAciloraCdnMiddleware(projectRoot) {
           updatedAt: new Date().toISOString(),
         };
         fs.writeFileSync(adminAccountPath, JSON.stringify(updated, null, 2), 'utf8');
-        sess.email = updated.email;
-        sessions.set(sess.token, sess);
-        persistSessions();
+        // Old tokens are invalidated by the new password version; issue a fresh one
+        issueSessionCookie(res, req, updated, sess.remember);
 
         return sendJson(res, 200, {
           ok: true,
@@ -594,16 +668,36 @@ export function createAciloraCdnMiddleware(projectRoot) {
           if (!getAuthenticatedSession(req)) {
             return sendJson(res, 401, { error: 'Değişiklikleri kaydetmek için yönetici girişi gereklidir.' });
           }
-          const rawBuf = await readRawBody(req, 2 * 1024 * 1024);
+          const rawBuf = await readRawBody(req, 4 * 1024 * 1024);
           const parsed = JSON.parse(rawBuf.toString('utf8'));
           if (!parsed || !Array.isArray(parsed.guides)) {
             return sendJson(res, 400, { error: 'Geçersiz veri formatı.' });
           }
+          const categories = Array.isArray(parsed.categories)
+            ? parsed.categories
+                .filter((c) => c && typeof c.key === 'string' && typeof c.title === 'string')
+                .map((c) => ({
+                  key: c.key.slice(0, 64).replace(/[^a-z0-9-]/g, ''),
+                  title: c.title.slice(0, 80).trim(),
+                }))
+                .filter((c) => c.key && c.title)
+                .slice(0, 50)
+            : undefined;
+          const tmpPath = `${statePath}.${process.pid}.tmp`;
           fs.writeFileSync(
-            statePath,
-            JSON.stringify({ guides: parsed.guides, alerts: parsed.alerts || [] }, null, 2),
+            tmpPath,
+            JSON.stringify(
+              {
+                guides: parsed.guides,
+                alerts: parsed.alerts || [],
+                ...(categories ? { categories } : {}),
+              },
+              null,
+              2
+            ),
             'utf8'
           );
+          fs.renameSync(tmpPath, statePath);
           return sendJson(res, 200, { ok: true });
         }
       }

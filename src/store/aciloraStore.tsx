@@ -1,12 +1,37 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { sanitizeSafeUrl, sanitizeText } from '@/lib/utils';
 import { detectSystemAccessibilityPreference } from '@/lib/blindAccessibility';
 
-export type GuideCategory =
-  | 'acil-surec'
-  | 'acil-durumlar'
-  | 'sik-sikayetler'
-  | 'gunluk-saglik';
+/** Category key (slug). Categories are managed from the admin panel. */
+export type GuideCategory = string;
+
+export interface GuideCategoryDef {
+  key: string;
+  title: string;
+}
+
+export const DEFAULT_CATEGORIES: GuideCategoryDef[] = [
+  { key: 'acil-surec', title: 'Acil Servis Süreci' },
+  { key: 'acil-durumlar', title: 'Acil Durumlar ve İlk Yardım' },
+  { key: 'sik-sikayetler', title: 'Sık Görülen Şikayetler' },
+  { key: 'gunluk-saglik', title: 'Sindirim, Sıvı ve Ağrı' },
+];
+
+export function slugifyCategory(title: string): string {
+  return (
+    title
+      .toLocaleLowerCase('tr-TR')
+      .replace(/ğ/g, 'g')
+      .replace(/ü/g, 'u')
+      .replace(/ş/g, 's')
+      .replace(/ı/g, 'i')
+      .replace(/ö/g, 'o')
+      .replace(/ç/g, 'c')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || `kategori-${Date.now().toString(36)}`
+  );
+}
 
 export type TriageTone = 'overview' | 'red' | 'amber' | 'green' | 'teal';
 
@@ -661,6 +686,7 @@ export const DEFAULT_ALERTS: UrgentAlert[] = [
 interface PlatformState {
   guides: GuideItem[];
   alerts: UrgentAlert[];
+  categories: GuideCategoryDef[];
   highLegibility: boolean;
   blindAssistMode: boolean;
 }
@@ -674,22 +700,37 @@ interface AciloraContextValue extends PlatformState {
   addAlert: (alert: Omit<UrgentAlert, 'id' | 'updatedAt'>) => void;
   toggleAlertActive: (id: string) => void;
   deleteAlert: (id: string) => void;
+  addCategory: (title: string) => string | null;
+  renameCategory: (key: string, title: string) => void;
+  deleteCategory: (key: string) => boolean;
+  moveCategory: (key: string, direction: -1 | 1) => void;
+  retryPendingSync: () => void;
   resetToDefaults: () => void;
 }
 
 const AciloraContext = createContext<AciloraContextValue | null>(null);
 
 function normalizeCategory(raw: string): GuideCategory {
-  if (
-    raw === 'acil-surec' ||
-    raw === 'acil-durumlar' ||
-    raw === 'sik-sikayetler' ||
-    raw === 'gunluk-saglik'
-  ) {
-    return raw;
-  }
   if (raw === 'ilk-yardim') return 'acil-durumlar';
-  return 'acil-surec';
+  if (raw === 'ana-giris' || raw === 'acil-bolum') return 'acil-surec';
+  return raw || 'acil-surec';
+}
+
+function sanitizeCategories(raw: unknown): GuideCategoryDef[] | null {
+  if (!Array.isArray(raw)) return null;
+  const seen = new Set<string>();
+  const list = raw
+    .filter(
+      (c): c is GuideCategoryDef =>
+        Boolean(c) && typeof c.key === 'string' && typeof c.title === 'string'
+    )
+    .map((c) => ({ key: c.key.trim(), title: c.title.trim() }))
+    .filter((c) => {
+      if (!c.key || !c.title || seen.has(c.key)) return false;
+      seen.add(c.key);
+      return true;
+    });
+  return list.length > 0 ? list : null;
 }
 
 function loadInitialState(): PlatformState {
@@ -705,6 +746,7 @@ function loadInitialState(): PlatformState {
             category: normalizeCategory(g.category),
           })),
           alerts: Array.isArray(parsed.alerts) ? parsed.alerts : DEFAULT_ALERTS,
+          categories: sanitizeCategories(parsed.categories) || DEFAULT_CATEGORIES,
           highLegibility: Boolean(parsed.highLegibility) || sys.prefersHighContrast,
           blindAssistMode:
             Boolean(parsed.blindAssistMode) || sys.prefersHighContrast || sys.isAutoVoiceUrl,
@@ -717,6 +759,7 @@ function loadInitialState(): PlatformState {
   return {
     guides: DEFAULT_GUIDES,
     alerts: DEFAULT_ALERTS,
+    categories: DEFAULT_CATEGORIES,
     highLegibility: sys.prefersHighContrast,
     blindAssistMode: sys.prefersHighContrast || sys.isAutoVoiceUrl,
   };
@@ -724,6 +767,9 @@ function loadInitialState(): PlatformState {
 
 export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<PlatformState>(loadInitialState);
+  const pendingSyncRef = useRef(false);
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
 
   useEffect(() => {
     document.documentElement.dataset.legibility = state.highLegibility ? 'high' : 'normal';
@@ -770,7 +816,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if ('BroadcastChannel' in window) {
       channel = new BroadcastChannel(CHANNEL_NAME);
       channel.onmessage = (ev) => {
-        if (ev.data && ev.data.type === 'SYNC_STATE_V3') {
+        if (ev.data && ev.data.type === 'SYNC_STATE_V6') {
           setState(ev.data.payload);
         }
       };
@@ -790,6 +836,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
               category: normalizeCategory(g.category),
             })),
             alerts: Array.isArray(data.alerts) ? data.alerts : prev.alerts,
+            categories: sanitizeCategories(data.categories) || prev.categories,
           }));
         }
       })
@@ -799,26 +846,47 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const persistServerState = (next: PlatformState) => {
     fetch('/api/state', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guides: next.guides, alerts: next.alerts }),
-    }).catch(() => {});
+      body: JSON.stringify({
+        guides: next.guides,
+        alerts: next.alerts,
+        categories: next.categories,
+      }),
+    })
+      .then((r) => {
+        if (r.status === 401) {
+          pendingSyncRef.current = true;
+          window.dispatchEvent(new CustomEvent('acilora:session-expired'));
+        } else if (r.ok) {
+          pendingSyncRef.current = false;
+        }
+      })
+      .catch(() => {
+        pendingSyncRef.current = true;
+      });
+  };
+
+  const retryPendingSync = () => {
+    if (pendingSyncRef.current) {
+      persistServerState(latestStateRef.current);
+    }
   };
 
   const broadcastUpdate = (updater: (prev: PlatformState) => PlatformState) => {
-    setState((prev) => {
-      const next = updater(prev);
-      persistServerState(next);
-      if ('BroadcastChannel' in window) {
-        try {
-          const ch = new BroadcastChannel(CHANNEL_NAME);
-          ch.postMessage({ type: 'SYNC_STATE_V3', payload: next });
-          ch.close();
-        } catch {
-          // Ignore channel error
-        }
+    const next = updater(latestStateRef.current);
+    latestStateRef.current = next;
+    setState(next);
+    persistServerState(next);
+    if ('BroadcastChannel' in window) {
+      try {
+        const ch = new BroadcastChannel(CHANNEL_NAME);
+        ch.postMessage({ type: 'SYNC_STATE_V6', payload: next });
+        ch.close();
+      } catch {
+        // Ignore channel error
       }
-      return next;
-    });
+    }
   };
 
   const toggleHighLegibility = () => {
@@ -916,10 +984,62 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }));
   };
 
+  const addCategory = (title: string): string | null => {
+    const cleanTitle = sanitizeText(title).trim().slice(0, 80);
+    if (!cleanTitle) return null;
+    const existing = latestStateRef.current.categories.find(
+      (c) => c.title.toLocaleLowerCase('tr-TR') === cleanTitle.toLocaleLowerCase('tr-TR')
+    );
+    if (existing) return existing.key;
+    let key = slugifyCategory(cleanTitle);
+    const taken = new Set(latestStateRef.current.categories.map((c) => c.key));
+    let n = 2;
+    while (taken.has(key)) {
+      key = `${slugifyCategory(cleanTitle)}-${n++}`;
+    }
+    broadcastUpdate((prev) => ({
+      ...prev,
+      categories: [...prev.categories, { key, title: cleanTitle }],
+    }));
+    return key;
+  };
+
+  const renameCategory = (key: string, title: string) => {
+    const cleanTitle = sanitizeText(title).trim().slice(0, 80);
+    if (!cleanTitle) return;
+    broadcastUpdate((prev) => ({
+      ...prev,
+      categories: prev.categories.map((c) => (c.key === key ? { ...c, title: cleanTitle } : c)),
+    }));
+  };
+
+  const deleteCategory = (key: string): boolean => {
+    const cur = latestStateRef.current;
+    if (cur.guides.some((g) => g.category === key)) return false;
+    if (cur.categories.length <= 1) return false;
+    broadcastUpdate((prev) => ({
+      ...prev,
+      categories: prev.categories.filter((c) => c.key !== key),
+    }));
+    return true;
+  };
+
+  const moveCategory = (key: string, direction: -1 | 1) => {
+    broadcastUpdate((prev) => {
+      const idx = prev.categories.findIndex((c) => c.key === key);
+      const target = idx + direction;
+      if (idx < 0 || target < 0 || target >= prev.categories.length) return prev;
+      const list = [...prev.categories];
+      [list[idx], list[target]] = [list[target], list[idx]];
+      return { ...prev, categories: list };
+    });
+  };
+
   const resetToDefaults = () => {
     broadcastUpdate((prev) => ({
       guides: DEFAULT_GUIDES,
       alerts: DEFAULT_ALERTS,
+      categories: DEFAULT_CATEGORIES,
       highLegibility: false,
       blindAssistMode: prev.blindAssistMode,
     }));
@@ -937,6 +1057,11 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addAlert,
         toggleAlertActive,
         deleteAlert,
+        addCategory,
+        renameCategory,
+        deleteCategory,
+        moveCategory,
+        retryPendingSync,
         resetToDefaults,
       }}
     >

@@ -20,15 +20,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { useAcilora, type GuideCategory, type GuideItem } from '@/store/aciloraStore';
+import { useAcilora, type GuideItem } from '@/store/aciloraStore';
 import { cn, startAppViewTransition } from '@/lib/utils';
-
-const CATEGORY_SECTIONS: Array<{ key: GuideCategory; title: string }> = [
-  { key: 'acil-surec', title: 'Acil Servis Süreci' },
-  { key: 'acil-durumlar', title: 'Acil Durumlar ve İlk Yardım' },
-  { key: 'sik-sikayetler', title: 'Sık Görülen Şikayetler' },
-  { key: 'gunluk-saglik', title: 'Sindirim, Sıvı ve Ağrı' },
-];
 
 function getButtonVisual(item: GuideItem): {
   label: string;
@@ -83,7 +76,7 @@ function getButtonVisual(item: GuideItem): {
 }
 
 export const HomePage: React.FC = () => {
-  const { guides, alerts } = useAcilora();
+  const { guides, alerts, categories } = useAcilora();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
 
@@ -217,8 +210,16 @@ export const HomePage: React.FC = () => {
         </section>
       ) : (
         <div className="space-y-5">
-          {CATEGORY_SECTIONS.map((sec) => {
-            const items = guides.filter((g) => g.category === sec.key);
+          {[
+            ...categories,
+            ...(guides.some((g) => !categories.some((c) => c.key === g.category))
+              ? [{ key: '__diger__', title: 'Diğer Rehberler' }]
+              : []),
+          ].map((sec) => {
+            const items =
+              sec.key === '__diger__'
+                ? guides.filter((g) => !categories.some((c) => c.key === g.category))
+                : guides.filter((g) => g.category === sec.key);
             if (items.length === 0) return null;
             return (
               <section key={sec.key} className="space-y-2">

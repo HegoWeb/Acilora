@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BellRing,
+  Check,
   CheckCircle2,
   Compass,
   Copy,
@@ -27,7 +30,9 @@ import {
   Search,
   ShieldCheck,
   Smartphone,
+  Tags,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   useAcilora,
@@ -65,12 +70,6 @@ const STOCK_HOSPITAL_IMAGES = [
   { label: 'Taburculuk ve İlaç', url: '/images/ilk-yardim-ilac.webp' },
 ];
 
-const CATEGORY_LABELS: Record<GuideCategory, string> = {
-  'acil-surec': 'Acil Servis Süreci',
-  'acil-durumlar': 'Acil Durumlar & İlk Yardım',
-  'sik-sikayetler': 'Sık Görülen Şikayetler',
-  'gunluk-saglik': 'Sindirim, Sıvı & Ağrı',
-};
 
 const QrPreviewBox: React.FC<{ slug: string; size?: number }> = ({ slug, size = 56 }) => {
   const [qr, setQr] = useState('');
@@ -109,12 +108,21 @@ export const AdminPanelPage: React.FC = () => {
   const {
     guides,
     alerts,
+    categories,
     upsertGuide,
     deleteGuide,
     addAlert,
     toggleAlertActive,
     deleteAlert,
+    addCategory,
+    renameCategory,
+    deleteCategory,
+    moveCategory,
+    retryPendingSync,
   } = useAcilora();
+
+  const categoryLabel = (key: string) =>
+    categories.find((c) => c.key === key)?.title || 'Kategorisiz';
 
   // Enterprise server-verified session state
   const [checkingAuth, setCheckingAuth] = useState(true);
@@ -129,10 +137,19 @@ export const AdminPanelPage: React.FC = () => {
   const [authError, setAuthError] = useState('');
 
   // Sidebar section state
-  const [section, setSection] = useState<'list' | 'editor' | 'alerts' | 'qrcodes' | 'security'>('list');
+  const [section, setSection] = useState<
+    'list' | 'editor' | 'alerts' | 'categories' | 'qrcodes' | 'security'
+  >('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | GuideCategory>('all');
   const [toastMsg, setToastMsg] = useState('');
+
+  // Category management state
+  const [newCategoryTitle, setNewCategoryTitle] = useState('');
+  const [editingCatKey, setEditingCatKey] = useState<string | null>(null);
+  const [editingCatTitle, setEditingCatTitle] = useState('');
+  const [categoryError, setCategoryError] = useState('');
+  const [inlineNewCat, setInlineNewCat] = useState<string | null>(null);
 
   // Content Editor state
   const [editingGuide, setEditingGuide] = useState<GuideItem | null>(null);
@@ -192,6 +209,21 @@ export const AdminPanelPage: React.FC = () => {
     };
   }, []);
 
+  // Server rejected a write/upload because the session is gone: send admin back to login
+  // without losing what they were editing (form state stays in this component).
+  useEffect(() => {
+    const onExpired = () => {
+      setAdminUser(null);
+      setIsUploading(false);
+      setAuthError(
+        'Oturum süreniz doldu. Lütfen tekrar giriş yapın; yaptığınız değişiklikler kaybolmadı.'
+      );
+      document.title = 'Kurumsal Yönetim Girişi — Acilora';
+    };
+    window.addEventListener('acilora:session-expired', onExpired);
+    return () => window.removeEventListener('acilora:session-expired', onExpired);
+  }, []);
+
   useEffect(() => {
     if (!qrModalGuide) return;
     const directUrl = `${window.location.origin}/rehber/${qrModalGuide.slug}`;
@@ -246,6 +278,7 @@ export const AdminPanelPage: React.FC = () => {
       setNewEmail(data.user.email);
       setPasswordInput('');
       document.title = 'Yönetim Paneli — Acilora';
+      retryPendingSync();
     } catch {
       setAuthError('Sunucu ile güvenli bağlantı kurulamadı.');
     } finally {
@@ -302,7 +335,7 @@ export const AdminPanelPage: React.FC = () => {
       slug: `bolum-${Date.now().toString().slice(-5)}`,
       shortLabel: '',
       qrCodeLabel: `QR-${String(num).padStart(3, '0')}`,
-      category: 'acil-surec',
+      category: categories[0]?.key || 'acil-surec',
       triageTone: 'teal',
       title: '',
       locationLabel: '',
@@ -691,6 +724,23 @@ export const AdminPanelPage: React.FC = () => {
 
             <button
               type="button"
+              onClick={() => {
+                setCategoryError('');
+                setSection('categories');
+              }}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
+                section === 'categories'
+                  ? 'bg-[#0D6E6E] text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              )}
+            >
+              <Tags className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">Kategoriler ({categories.length})</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setSection('alerts')}
               className={cn(
                 'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
@@ -812,10 +862,7 @@ export const AdminPanelPage: React.FC = () => {
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { key: 'all', label: 'Tümü' },
-                  { key: 'acil-surec', label: 'Acil Süreci' },
-                  { key: 'acil-durumlar', label: 'Acil & İlk Yardım' },
-                  { key: 'sik-sikayetler', label: 'Sık Şikayetler' },
-                  { key: 'gunluk-saglik', label: 'Sindirim & Sıvı' },
+                  ...categories.map((c) => ({ key: c.key, label: c.title })),
                 ].map((f) => (
                   <button
                     key={f.key}
@@ -879,7 +926,7 @@ export const AdminPanelPage: React.FC = () => {
                                 : 'bg-slate-100 text-slate-700'
                             )}
                           >
-                            {CATEGORY_LABELS[g.category]}
+                            {categoryLabel(g.category)}
                           </span>
                           {g.videoUrl && (
                             <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-[#065F46]">
@@ -1021,24 +1068,87 @@ export const AdminPanelPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label htmlFor="f-cat" className="block text-xs font-bold text-[#0B192C]">
-                    Bölüm Türü
+                    Kategori
                   </label>
-                  <select
-                    id="f-cat"
-                    value={editingGuide.category}
-                    onChange={(e) =>
-                      setEditingGuide({
-                        ...editingGuide,
-                        category: e.target.value as GuideCategory,
-                      })
-                    }
-                    className="w-full h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                  >
-                    <option value="acil-surec">Acil Servis Süreci ve Güvenlik</option>
-                    <option value="acil-durumlar">Acil Durumlar ve İlk Yardım</option>
-                    <option value="sik-sikayetler">Sık Görülen Şikayetler</option>
-                    <option value="gunluk-saglik">Sindirim, Sıvı ve Ağrı</option>
-                  </select>
+                  {inlineNewCat === null ? (
+                    <div className="flex gap-2">
+                      <select
+                        id="f-cat"
+                        value={editingGuide.category}
+                        onChange={(e) =>
+                          setEditingGuide({
+                            ...editingGuide,
+                            category: e.target.value,
+                          })
+                        }
+                        className="flex-1 min-w-0 h-11 rounded-xl border border-slate-300 px-3 text-sm bg-white"
+                      >
+                        {categories.map((c) => (
+                          <option key={c.key} value={c.key}>
+                            {c.title}
+                          </option>
+                        ))}
+                        {!categories.some((c) => c.key === editingGuide.category) && (
+                          <option value={editingGuide.category}>Kategorisiz</option>
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setInlineNewCat('')}
+                        className="h-11 shrink-0 inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 text-xs font-bold text-[#0D6E6E] cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                        Yeni
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <input
+                        id="f-cat"
+                        type="text"
+                        autoFocus
+                        maxLength={80}
+                        placeholder="Yeni kategori adı (Örn: Çocuk Acil)"
+                        value={inlineNewCat}
+                        onChange={(e) => setInlineNewCat(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            const key = addCategory(inlineNewCat);
+                            if (key) {
+                              setEditingGuide({ ...editingGuide, category: key });
+                              setInlineNewCat(null);
+                            }
+                          } else if (e.key === 'Escape') {
+                            setInlineNewCat(null);
+                          }
+                        }}
+                        className="flex-1 min-w-0 h-11 rounded-xl border border-[#0D6E6E] px-3.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        aria-label="Kategoriyi oluştur"
+                        onClick={() => {
+                          const key = addCategory(inlineNewCat);
+                          if (key) {
+                            setEditingGuide({ ...editingGuide, category: key });
+                            setInlineNewCat(null);
+                          }
+                        }}
+                        className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl bg-[#0D6E6E] text-white cursor-pointer"
+                      >
+                        <Check className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Vazgeç"
+                        onClick={() => setInlineNewCat(null)}
+                        className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl border border-slate-300 text-slate-600 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -1269,6 +1379,206 @@ export const AdminPanelPage: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        )}
+
+        {/* VIEW: CATEGORY MANAGEMENT */}
+        {section === 'categories' && (
+          <div className="space-y-6 max-w-3xl">
+            <div>
+              <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                Kategoriler
+              </h1>
+              <p className="text-sm text-slate-600 mt-0.5">
+                Hasta ekranındaki başlık gruplarını (örn. &ldquo;Acil Servis Süreci&rdquo;) buradan
+                ekleyebilir, yeniden adlandırabilir ve sıralayabilirsiniz.
+              </p>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setCategoryError('');
+                const title = newCategoryTitle.trim();
+                if (!title) return;
+                const exists = categories.some(
+                  (c) => c.title.toLocaleLowerCase('tr-TR') === title.toLocaleLowerCase('tr-TR')
+                );
+                if (exists) {
+                  setCategoryError('Bu isimde bir kategori zaten var.');
+                  return;
+                }
+                addCategory(title);
+                setNewCategoryTitle('');
+                showToast(`"${title}" kategorisi eklendi.`);
+              }}
+              className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col sm:flex-row gap-3"
+            >
+              <label htmlFor="new-cat" className="sr-only">
+                Yeni kategori adı
+              </label>
+              <input
+                id="new-cat"
+                type="text"
+                required
+                maxLength={80}
+                value={newCategoryTitle}
+                onChange={(e) => setNewCategoryTitle(e.target.value)}
+                placeholder="Yeni kategori adı (Örn: Çocuk Acil Servisi)"
+                className="flex-1 h-11 rounded-xl border border-slate-300 px-3.5 text-sm"
+              />
+              <button
+                type="submit"
+                className="h-11 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D6E6E] hover:bg-[#0F8A8A] px-5 text-sm font-bold text-white cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Kategori Ekle
+              </button>
+            </form>
+
+            {categoryError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-[#B91C1C]"
+              >
+                {categoryError}
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden divide-y divide-slate-200">
+              {categories.map((c, idx) => {
+                const count = guides.filter((g) => g.category === c.key).length;
+                const isEditing = editingCatKey === c.key;
+                return (
+                  <div
+                    key={c.key}
+                    className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="flex flex-col">
+                        <button
+                          type="button"
+                          aria-label={`${c.title} kategorisini yukarı taşı`}
+                          disabled={idx === 0}
+                          onClick={() => moveCategory(c.key, -1)}
+                          className="h-6 w-7 inline-flex items-center justify-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${c.title} kategorisini aşağı taşı`}
+                          disabled={idx === categories.length - 1}
+                          onClick={() => moveCategory(c.key, 1)}
+                          className="h-6 w-7 inline-flex items-center justify-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          autoFocus
+                          maxLength={80}
+                          aria-label="Kategori adı"
+                          value={editingCatTitle}
+                          onChange={(e) => setEditingCatTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              renameCategory(c.key, editingCatTitle);
+                              setEditingCatKey(null);
+                            } else if (e.key === 'Escape') {
+                              setEditingCatKey(null);
+                            }
+                          }}
+                          className="flex-1 min-w-0 h-10 rounded-xl border border-[#0D6E6E] px-3 text-sm"
+                        />
+                      ) : (
+                        <div className="min-w-0">
+                          <div className="font-display text-base font-bold text-[#0B192C] truncate">
+                            {c.title}
+                          </div>
+                          <div className="text-xs text-slate-500">{count} içerik</div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              renameCategory(c.key, editingCatTitle);
+                              setEditingCatKey(null);
+                              showToast('Kategori adı güncellendi.');
+                            }}
+                            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0D6E6E] px-3.5 text-xs font-bold text-white cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            Kaydet
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingCatKey(null)}
+                            className="h-9 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-700 cursor-pointer"
+                          >
+                            Vazgeç
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCategoryFilter(c.key);
+                              setSection('list');
+                            }}
+                            className="h-9 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 text-xs font-bold text-[#0B192C] cursor-pointer"
+                          >
+                            İçerikleri Gör
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCategoryError('');
+                              setEditingCatKey(c.key);
+                              setEditingCatTitle(c.title);
+                            }}
+                            className="h-9 inline-flex items-center gap-1.5 rounded-lg bg-[#0D6E6E] hover:bg-[#0F8A8A] px-3 text-xs font-bold text-white cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Yeniden Adlandır
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCategoryError('');
+                              if (count > 0) {
+                                setCategoryError(
+                                  `"${c.title}" kategorisinde ${count} içerik var. Silmeden önce bu içerikleri başka bir kategoriye taşıyın.`
+                                );
+                                return;
+                              }
+                              if (!deleteCategory(c.key)) {
+                                setCategoryError('En az bir kategori bulunmalıdır.');
+                                return;
+                              }
+                              showToast(`"${c.title}" kategorisi silindi.`);
+                            }}
+                            className="h-9 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 px-3 text-xs font-bold text-[#B91C1C] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Sil
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 
