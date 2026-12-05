@@ -82,7 +82,13 @@ async function compressVideoSilently(
 
   const currentBitrate = (file.size * 8) / probe.duration;
   const targetBitrate = 950_000;
-  if (currentBitrate <= targetBitrate * 1.35 && probe.height <= 720) {
+  const isMp4Source =
+    file.type.toLowerCase().includes('mp4') || file.name.toLowerCase().endsWith('.mp4');
+  // Preserve already-optimized MP4 uploads directly (chunked upload handles up to 50 MB without breaking AAC audio or duration)
+  if (
+    (isMp4Source && file.size <= 22 * 1024 * 1024 && probe.height <= 1080) ||
+    (currentBitrate <= targetBitrate * 1.35 && probe.height <= 720)
+  ) {
     return file;
   }
 
@@ -99,7 +105,9 @@ async function compressVideoSilently(
     const video = document.createElement('video');
     video.src = srcUrl;
     video.muted = false;
-    video.volume = 0.0001;
+    // Note: createMediaElementSource redirects audio away from speakers automatically;
+    // volume MUST stay 1.0 so the recorded stream retains 100% of the source audio gain.
+    video.volume = 1;
     video.playsInline = true;
 
     const scale = Math.min(1, 720 / Math.max(probe.height, 1));
@@ -180,7 +188,10 @@ async function compressVideoSilently(
       resolve(file);
     };
     video.onplay = () => {
-      recorder.start(250);
+      audioCtx?.resume().catch(() => {});
+      if (recorder.state === 'inactive') {
+        recorder.start(250);
+      }
       renderFrame();
     };
     video.play().catch(() => {

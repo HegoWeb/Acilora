@@ -8,6 +8,7 @@ import {
   Play,
   RotateCcw,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useAcilora, type VideoCaptionSlide } from '@/store/aciloraStore';
 import { useVoiceAssistant, type VoiceActionDetail } from '@/context/VoiceAssistantContext';
@@ -74,6 +75,8 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   );
 
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [silentAudioRescueActive, setSilentAudioRescueActive] = useState(false);
   const [speechRate, setSpeechRate] = useState<0.85 | 1>(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(55);
@@ -87,6 +90,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const startPlaybackRef = useRef<(customRate?: 0.85 | 1) => void>(() => {});
   const autoPlayedRouteRef = useRef<string>('');
+  const checkedAudioProbeUrlRef = useRef<string>('');
 
   useEffect(() => {
     const createdUrls: string[] = [];
@@ -150,10 +154,54 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       setAwaitingFirstTouchForNfc(false);
 
       if (resolvedVideo && videoElRef.current) {
+        videoElRef.current.muted = isMuted;
+        videoElRef.current.volume = 1;
         videoElRef.current.playbackRate = rateToUse;
         videoElRef.current
           .play()
-          .then(() => setIsPlaying(true))
+          .then(() => {
+            setIsPlaying(true);
+            // Rescue legacy silent .webm files encoded at -80dB cleanly via Turkish TTS audioScript
+            if (
+              !isMuted &&
+              audioScript &&
+              resolvedVideo.toLowerCase().includes('.webm') &&
+              resolvedVideo.startsWith('/cdn/') &&
+              checkedAudioProbeUrlRef.current !== resolvedVideo
+            ) {
+              checkedAudioProbeUrlRef.current = resolvedVideo;
+              fetch(resolvedVideo)
+                .then((r) => (r.ok ? r.arrayBuffer() : null))
+                .then(async (ab) => {
+                  if (!ab) return;
+                  const AudioCtor =
+                    window.AudioContext ||
+                    (window as unknown as { webkitAudioContext: typeof AudioContext })
+                      .webkitAudioContext;
+                  if (!AudioCtor) return;
+                  const probeCtx = new AudioCtor();
+                  try {
+                    const decoded = await probeCtx.decodeAudioData(ab);
+                    const ch = decoded.getChannelData(0);
+                    let maxAbs = 0;
+                    for (let i = 0; i < ch.length; i += 8) {
+                      const v = Math.abs(ch[i]);
+                      if (v > maxAbs) maxAbs = v;
+                      if (maxAbs >= 0.002) break;
+                    }
+                    if (maxAbs < 0.002 && videoElRef.current && !videoElRef.current.paused) {
+                      setSilentAudioRescueActive(true);
+                      speak(audioScript, { rate: rateToUse });
+                    }
+                  } finally {
+                    probeCtx.close().catch(() => {});
+                  }
+                })
+                .catch(() => {});
+            } else if (!isMuted && silentAudioRescueActive && audioScript) {
+              speak(audioScript, { rate: rateToUse });
+            }
+          })
           .catch(() => {
             setIsPlaying(false);
             setAwaitingFirstTouchForNfc(true);
@@ -180,7 +228,17 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
         onDone: () => setIsPlaying(false),
       });
     },
-    [fullSpokenText, resolvedAudio, resolvedVideo, speak, speechRate, stopSpeaking]
+    [
+      audioScript,
+      fullSpokenText,
+      isMuted,
+      resolvedAudio,
+      resolvedVideo,
+      silentAudioRescueActive,
+      speak,
+      speechRate,
+      stopSpeaking,
+    ]
   );
 
   useEffect(() => {
@@ -414,6 +472,22 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     };
   }, [blindDirection, restartFromBeginning, speak, startPlayback, stopPlayback, title]);
 
+  const toggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (videoElRef.current) {
+      videoElRef.current.muted = nextMuted;
+    }
+    if (audioElRef.current) {
+      audioElRef.current.muted = nextMuted;
+    }
+    if (nextMuted) {
+      stopSpeaking();
+    } else if (silentAudioRescueActive && isPlaying && audioScript) {
+      speak(audioScript, { rate: speechRate });
+    }
+  };
+
   const handleVoiceCommand = () => {
     if (!isListening && !continuousListening) {
       if (videoElRef.current) videoElRef.current.pause();
@@ -448,6 +522,15 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
             {voiceStatusMessage}
           </div>
         )
+      )}
+
+      {silentAudioRescueActive && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200"
+        >
+          Bu video dosyasının ses düzeyi çok düşük olduğu için metin otomatik seslendiriliyor.
+        </div>
       )}
 
       {/* CLEAN UNOBSTRUCTED 9:16 VERTICAL VIDEO FRAME (Burned-in subtitles stay 100% visible!) */}
@@ -537,14 +620,14 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={togglePlay}
               aria-pressed={isPlaying}
               className={cn(
-                'min-h-[38px] inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold text-white cursor-pointer',
+                'min-h-[38px] inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-extrabold text-white cursor-pointer',
                 isPlaying ? 'bg-[#B91C1C]' : 'bg-[#0D6E6E]'
               )}
             >
@@ -565,17 +648,35 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
               type="button"
               onClick={restartFromBeginning}
               aria-label="Baştan başlat"
-              className="min-h-[38px] min-w-[38px] rounded-lg bg-white/10 hover:bg-white/18 text-white flex items-center justify-center cursor-pointer"
+              className="min-h-[38px] min-w-[36px] rounded-lg bg-white/10 hover:bg-white/18 text-white flex items-center justify-center cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
 
-            <span className="font-mono text-[11px] text-slate-300 pl-1">
-              {formatSec(currentTime)} / {formatSec(duration)}
+            <span className="font-mono text-[10px] sm:text-[11px] text-slate-300 whitespace-nowrap">
+              {formatSec(currentTime)}/{formatSec(duration)}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-pressed={isMuted}
+              aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+              title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+              className={cn(
+                'min-h-[38px] min-w-[36px] rounded-lg flex items-center justify-center text-white cursor-pointer',
+                isMuted ? 'bg-[#B91C1C]' : 'bg-white/10 hover:bg-white/18'
+              )}
+            >
+              {isMuted ? (
+                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -584,7 +685,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
                 if (videoElRef.current) videoElRef.current.playbackRate = next;
               }}
               aria-pressed={speechRate === 0.85}
-              className="min-h-[38px] rounded-lg bg-white/10 hover:bg-white/18 px-2.5 text-xs font-bold text-white cursor-pointer"
+              className="min-h-[38px] rounded-lg bg-white/10 hover:bg-white/18 px-2 text-xs font-bold text-white cursor-pointer"
             >
               {speechRate === 0.85 ? '0.85x' : '1.0x'}
             </button>
@@ -596,7 +697,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
               aria-pressed={micActive}
               aria-label={micActive ? 'Sesli Komutu Durdur' : 'Sesli Komut Ver'}
               className={cn(
-                'min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-white cursor-pointer',
+                'min-h-[38px] min-w-[36px] rounded-lg flex items-center justify-center text-white cursor-pointer',
                 micActive ? 'bg-[#B91C1C]' : 'bg-white/10 hover:bg-white/18'
               )}
             >

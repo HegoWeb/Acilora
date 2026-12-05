@@ -83,6 +83,12 @@ const server = http.createServer((req, res) => {
         }
 
         const range = req.headers.range;
+        if (req.method === 'HEAD') {
+          res.statusCode = 200;
+          res.setHeader('Content-Length', String(stat.size));
+          res.end();
+          return;
+        }
         if (range && (ext === '.mp4' || ext === '.webm' || ext === '.mp3' || ext === '.wav')) {
           const match = /bytes=(\d*)-(\d*)/.exec(range);
           if (match) {

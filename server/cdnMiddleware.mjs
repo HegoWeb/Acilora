@@ -383,7 +383,7 @@ export function createAciloraCdnMiddleware(projectRoot) {
       }
 
       /* 1. PUBLIC CDN STREAMING (/cdn/*) */
-      if (req.method === 'GET' && pathname.startsWith('/cdn/')) {
+      if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/cdn/')) {
         const rel = pathname.slice('/cdn/'.length);
         const parts = rel.split('/').filter(Boolean);
         if (parts.length !== 2) {
@@ -417,6 +417,12 @@ export function createAciloraCdnMiddleware(projectRoot) {
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         res.setHeader('Accept-Ranges', 'bytes');
         res.setHeader('X-Content-Type-Options', 'nosniff');
+
+        if (req.method === 'HEAD') {
+          res.statusCode = 200;
+          res.setHeader('Content-Length', String(stat.size));
+          return res.end();
+        }
 
         const range = req.headers.range;
         if (range && (folder === 'videos' || folder === 'audio')) {
