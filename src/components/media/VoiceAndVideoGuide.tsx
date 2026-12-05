@@ -85,8 +85,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
 
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const cprTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const cprAudioCtxRef = useRef<AudioContext | null>(null);
   const startPlaybackRef = useRef<(customRate?: 0.85 | 1) => void>(() => {});
   const autoPlayedRouteRef = useRef<string>('');
 
@@ -185,7 +183,9 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     [fullSpokenText, resolvedAudio, resolvedVideo, speak, speechRate, stopSpeaking]
   );
 
-  startPlaybackRef.current = startPlayback;
+  useEffect(() => {
+    startPlaybackRef.current = startPlayback;
+  }, [startPlayback]);
 
   const togglePlay = useCallback(() => {
     requestMotionPermissionIfNeeded().catch(() => {});
@@ -208,44 +208,44 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   }, [startPlayback]);
 
   useEffect(() => {
-    setCurrentTime(0);
-    setIsPlaying(false);
+    const videoEl = videoElRef.current;
+    const audioEl = audioElRef.current;
     return () => {
-      stopPlayback(false);
-      if (cprTimerRef.current) clearInterval(cprTimerRef.current);
-      cprAudioCtxRef.current?.close().catch(() => {});
+      stopSpeaking();
+      if (videoEl) videoEl.pause();
+      if (audioEl) audioEl.pause();
     };
-  }, [title, resolvedVideo, stopPlayback]);
+  }, [stopSpeaking]);
 
   // 110 BPM CPR Metronome
   useEffect(() => {
-    if (!cprActive) {
-      if (cprTimerRef.current) clearInterval(cprTimerRef.current);
-      return;
-    }
-    cprTimerRef.current = setInterval(() => {
+    if (!cprActive) return;
+    let beatResetTimer: ReturnType<typeof setTimeout> | null = null;
+    let audioCtx: AudioContext | null = null;
+
+    const timer = setInterval(() => {
       triggerHaptic(HAPTIC_PATTERNS.cprBeat);
       setCprPulse(true);
-      setTimeout(() => setCprPulse(false), 150);
+      if (beatResetTimer) clearTimeout(beatResetTimer);
+      beatResetTimer = setTimeout(() => setCprPulse(false), 150);
       try {
         const AudioCtor =
           window.AudioContext ||
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (AudioCtor) {
-          if (!cprAudioCtxRef.current || cprAudioCtxRef.current.state === 'closed') {
-            cprAudioCtxRef.current = new AudioCtor();
+          if (!audioCtx || audioCtx.state === 'closed') {
+            audioCtx = new AudioCtor();
           }
-          const ctx = cprAudioCtxRef.current;
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
           osc.type = 'triangle';
-          osc.frequency.setValueAtTime(880, ctx.currentTime);
-          gain.gain.setValueAtTime(0.14, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.07);
+          osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.07);
           osc.connect(gain);
-          gain.connect(ctx.destination);
+          gain.connect(audioCtx.destination);
           osc.start();
-          osc.stop(ctx.currentTime + 0.075);
+          osc.stop(audioCtx.currentTime + 0.075);
         }
       } catch {
         // Ignore
@@ -253,7 +253,9 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     }, 545);
 
     return () => {
-      if (cprTimerRef.current) clearInterval(cprTimerRef.current);
+      clearInterval(timer);
+      if (beatResetTimer) clearTimeout(beatResetTimer);
+      audioCtx?.close().catch(() => {});
     };
   }, [cprActive]);
 
@@ -281,7 +283,9 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     if (urgentPrefixText) prefaceParts.push(`Önemli Uyarı: ${urgentPrefixText}.`);
     if (blindDirection) prefaceParts.push(blindDirection);
 
+    let executed = false;
     const t = setTimeout(() => {
+      executed = true;
       if (prefaceParts.length > 0 && (resolvedVideo || resolvedAudio)) {
         speak(`${title}. ${prefaceParts.join(' ')}`, {
           rate: speechRate,
@@ -292,7 +296,12 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       }
     }, 180);
 
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      if (!executed && autoPlayedRouteRef.current === routeKey) {
+        autoPlayedRouteRef.current = '';
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname, location.search, blindAssistMode, title]);
 
@@ -458,6 +467,10 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onEnded={() => setIsPlaying(false)}
+            onError={() => {
+              setIsPlaying(false);
+              setResolvedVideo('');
+            }}
             onClick={togglePlay}
             className="w-full h-full object-contain bg-black cursor-pointer"
           />

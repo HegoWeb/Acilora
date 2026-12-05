@@ -10,6 +10,9 @@
 export function triggerHaptic(pattern: number | number[]): void {
   try {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      const ua = (navigator as unknown as { userActivation?: { hasBeenActive?: boolean } })
+        .userActivation;
+      if (ua && !ua.hasBeenActive) return;
       navigator.vibrate(pattern);
     }
   } catch {

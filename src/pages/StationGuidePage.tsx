@@ -10,15 +10,16 @@ export const StationGuidePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const { guides, alerts } = useAcilora();
   const { speak, isListening, continuousListening, toggleListening } = useVoiceAssistant();
-  const [showSteps, setShowSteps] = useState(false);
+  const [expandedStepsSlug, setExpandedStepsSlug] = useState<string | null>(null);
 
   const guide =
     guides.find((g) => g.slug === slug) ||
     guides.find((g) => g.isMainEntrance) ||
     guides[0];
 
+  const showSteps = Boolean(guide && expandedStepsSlug === guide.slug);
+
   useEffect(() => {
-    setShowSteps(false);
     if (guide) {
       document.title = `${guide.title} | Acilora`;
     }
@@ -30,7 +31,7 @@ export const StationGuidePage: React.FC = () => {
       const detail = (ev as CustomEvent<VoiceActionDetail>).detail;
       if (!detail) return;
       if (detail.intent === 'steps') {
-        setShowSteps(true);
+        setExpandedStepsSlug(guide.slug);
         if (guide.steps.length > 0) {
           speak(
             `${guide.title} adımları. ${guide.steps
@@ -114,6 +115,7 @@ export const StationGuidePage: React.FC = () => {
 
       {/* 2. VERTICAL 9:16 REELS VIDEO & VOICE STAGE */}
       <VoiceAndVideoGuide
+        key={guide.slug}
         title={guide.title}
         imageUrl={guide.imageUrl}
         imageAlt={guide.imageAlt}
@@ -137,7 +139,9 @@ export const StationGuidePage: React.FC = () => {
           {guide.steps.length > 0 && (
             <button
               type="button"
-              onClick={() => setShowSteps((s) => !s)}
+              onClick={() =>
+                setExpandedStepsSlug((prev) => (prev === guide.slug ? null : guide.slug))
+              }
               aria-expanded={showSteps}
               className="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/8 hover:bg-white/14 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
             >

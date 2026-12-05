@@ -67,12 +67,21 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const speechRecognitionSupported = useMemo(() => isSpeechRecognitionSupported(), []);
   const speechSynthesisSupported = useMemo(() => isSpeechSynthesisSupported(), []);
 
+  const autoCmdInit = useMemo(
+    () =>
+      detectSystemAccessibilityPreference().isAutoCommandUrl &&
+      speechRecognitionSupported,
+    [speechRecognitionSupported]
+  );
+
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [continuousListening, setContinuousListening] = useState(false);
   const [lastTranscript, setLastTranscript] = useState('');
-  const [voiceStatusMessage, setVoiceStatusMessage] = useState('');
-  const [needsTouchUnlock, setNeedsTouchUnlock] = useState(false);
+  const [voiceStatusMessage, setVoiceStatusMessage] = useState(() =>
+    autoCmdInit ? 'Sesli komut için ekrana dokunun.' : ''
+  );
+  const [needsTouchUnlock, setNeedsTouchUnlock] = useState(autoCmdInit);
 
   const isSpeakingRef = useRef(false);
   const continuousRef = useRef(false);
@@ -83,11 +92,17 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const suppressHomeAutoNarrateRef = useRef(false);
 
   const guidesRef = useRef(guides);
-  guidesRef.current = guides;
   const categoriesRef = useRef(categories);
-  categoriesRef.current = categories;
   const locationPathRef = useRef(location.pathname);
-  locationPathRef.current = location.pathname;
+
+  useEffect(() => {
+    guidesRef.current = guides;
+    categoriesRef.current = categories;
+    locationPathRef.current = location.pathname;
+    if (location.pathname.startsWith('/rehber/')) {
+      pendingNarrationRef.current = '';
+    }
+  }, [guides, categories, location.pathname]);
 
   const stopListeningInternal = useCallback((clearContinuousFlag: boolean) => {
     stopSttRef.current?.();
@@ -106,6 +121,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     stopTurkishSpeech();
     isSpeakingRef.current = false;
     setIsSpeaking(false);
+    setNeedsTouchUnlock(false);
   }, []);
 
   const startListeningRef = useRef<(continuous?: boolean) => void>(() => {});
@@ -366,7 +382,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     ]
   );
 
-  startListeningRef.current = startListening;
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
 
   const stopListening = useCallback(() => {
     stopListeningInternal(true);
@@ -452,21 +470,17 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     toggleBlindAssistMode,
   ]);
 
-  // Honor ?komut=1 URL param & unlock touch cleanly on first screen interaction
-  useEffect(() => {
-    const sys = detectSystemAccessibilityPreference();
-    if (sys.isAutoCommandUrl && speechRecognitionSupported) {
-      setNeedsTouchUnlock(true);
-      setVoiceStatusMessage('Sesli komut için ekrana dokunun.');
-    }
-  }, [speechRecognitionSupported]);
-
   useEffect(() => {
     if (!needsTouchUnlock) return;
     const onFirstPointer = (ev: Event) => {
       const target = ev.target instanceof HTMLElement ? ev.target : null;
       // Direct click on a guide button or 112 naturally starts its own flow without overriding speech
       if (target?.closest('button[data-topic-slug], a[href^="tel:"], button[data-voice-control]')) {
+        setNeedsTouchUnlock(false);
+        return;
+      }
+      // On /rehber/:slug, VoiceAndVideoGuide handles playback/touch unlock when no pending TTS exists
+      if (locationPathRef.current.startsWith('/rehber/') && !pendingNarrationRef.current) {
         setNeedsTouchUnlock(false);
         return;
       }
