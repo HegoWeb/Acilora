@@ -3,18 +3,17 @@ import { useLocation } from 'react-router-dom';
 import {
   Activity,
   Mic,
+  MicOff,
   Pause,
   Play,
   RotateCcw,
   Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { useAcilora, type VideoCaptionSlide } from '@/store/aciloraStore';
+import { useVoiceAssistant, type VoiceActionDetail } from '@/context/VoiceAssistantContext';
 import { loadMediaObjectUrl } from '@/lib/mediaStorage';
 import {
   HAPTIC_PATTERNS,
-  isSpeechRecognitionSupported,
-  listenSingleVoiceCommand,
   requestMotionPermissionIfNeeded,
   triggerHaptic,
 } from '@/lib/blindAccessibility';
@@ -54,6 +53,15 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
 }) => {
   const location = useLocation();
   const { blindAssistMode, enableBlindAssistMode } = useAcilora();
+  const {
+    speak,
+    stopSpeaking,
+    isListening,
+    continuousListening,
+    toggleListening,
+    needsTouchUnlock,
+    voiceStatusMessage,
+  } = useVoiceAssistant();
 
   const [resolvedPoster, setResolvedPoster] = useState<string>(
     imageUrl.startsWith('idb://') ? '/images/posters/triyaj-renkli-alanlar.webp' : imageUrl
@@ -70,7 +78,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(55);
 
-  const [listeningCommand, setListeningCommand] = useState(false);
   const [awaitingFirstTouchForNfc, setAwaitingFirstTouchForNfc] = useState(false);
 
   const [cprActive, setCprActive] = useState(false);
@@ -80,9 +87,8 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const cprTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const cprAudioCtxRef = useRef<AudioContext | null>(null);
-  const stopVoiceCommandRef = useRef<(() => void) | null>(null);
-
-  const speechCmdAvailable = useMemo(() => isSpeechRecognitionSupported(), []);
+  const startPlaybackRef = useRef<(customRate?: 0.85 | 1) => void>(() => {});
+  const autoPlayedRouteRef = useRef<string>('');
 
   useEffect(() => {
     const createdUrls: string[] = [];
@@ -121,28 +127,27 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     return parts.join(' ');
   }, [urgentPrefixText, title, blindDirection, audioScript]);
 
-  const stopPlayback = useCallback((withHaptic = false) => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    if (videoElRef.current) {
-      videoElRef.current.pause();
-    }
-    if (audioElRef.current) {
-      audioElRef.current.pause();
-    }
-    if (withHaptic) {
-      triggerHaptic(HAPTIC_PATTERNS.stopVoice);
-    }
-    setIsPlaying(false);
-  }, []);
+  const stopPlayback = useCallback(
+    (withHaptic = false) => {
+      stopSpeaking();
+      if (videoElRef.current) {
+        videoElRef.current.pause();
+      }
+      if (audioElRef.current) {
+        audioElRef.current.pause();
+      }
+      if (withHaptic) {
+        triggerHaptic(HAPTIC_PATTERNS.stopVoice);
+      }
+      setIsPlaying(false);
+    },
+    [stopSpeaking]
+  );
 
   const startPlayback = useCallback(
     (customRate?: 0.85 | 1) => {
       const rateToUse = customRate || speechRate;
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeaking();
       triggerHaptic(HAPTIC_PATTERNS.startVoice);
       setAwaitingFirstTouchForNfc(false);
 
@@ -172,29 +177,15 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
 
       // Fallback TTS only when an item has neither video nor uploaded audio
       setIsPlaying(true);
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          const utter = new SpeechSynthesisUtterance(fullSpokenText);
-          utter.lang = 'tr-TR';
-          utter.rate = rateToUse;
-          const voices = window.speechSynthesis.getVoices();
-          const trVoice = voices.find((v) => v.lang.toLowerCase().startsWith('tr'));
-          if (trVoice) utter.voice = trVoice;
-          utter.onend = () => setIsPlaying(false);
-          utter.onerror = (ev) => {
-            if (ev.error === 'not-allowed') {
-              setIsPlaying(false);
-              setAwaitingFirstTouchForNfc(true);
-            }
-          };
-          window.speechSynthesis.speak(utter);
-        } catch {
-          // Ignore
-        }
-      }
+      speak(fullSpokenText, {
+        rate: rateToUse,
+        onDone: () => setIsPlaying(false),
+      });
     },
-    [fullSpokenText, resolvedAudio, resolvedVideo, speechRate]
+    [fullSpokenText, resolvedAudio, resolvedVideo, speak, speechRate, stopSpeaking]
   );
+
+  startPlaybackRef.current = startPlayback;
 
   const togglePlay = useCallback(() => {
     requestMotionPermissionIfNeeded().catch(() => {});
@@ -205,7 +196,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     }
   }, [isPlaying, startPlayback, stopPlayback]);
 
-  const restartFromBeginning = () => {
+  const restartFromBeginning = useCallback(() => {
     if (videoElRef.current) {
       videoElRef.current.currentTime = 0;
     }
@@ -214,14 +205,13 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     }
     setCurrentTime(0);
     startPlayback();
-  };
+  }, [startPlayback]);
 
   useEffect(() => {
     setCurrentTime(0);
     setIsPlaying(false);
     return () => {
       stopPlayback(false);
-      stopVoiceCommandRef.current?.();
       if (cprTimerRef.current) clearInterval(cprTimerRef.current);
       cprAudioCtxRef.current?.close().catch(() => {});
     };
@@ -267,13 +257,15 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     };
   }, [cprActive]);
 
-  // NFC (?oto=1) & Blind Assist Auto-Play
+  // NFC (?oto=1 / ?sesli=1 / ?komut=1) & Blind Assist Auto-Play with Critical Alert / Clock-Face Intro
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const isNfcTrigger =
       params.get('oto') === '1' ||
       params.get('nfc') === '1' ||
-      params.get('sesli') === '1';
+      params.get('sesli') === '1' ||
+      params.get('engelsiz') === '1' ||
+      params.get('komut') === '1';
 
     if (!isNfcTrigger && !blindAssistMode) return;
     if (isNfcTrigger) {
@@ -281,23 +273,40 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       triggerHaptic(HAPTIC_PATTERNS.nfcDetected);
     }
 
+    const routeKey = `${location.pathname}|${title}`;
+    if (autoPlayedRouteRef.current === routeKey) return;
+    autoPlayedRouteRef.current = routeKey;
+
+    const prefaceParts: string[] = [];
+    if (urgentPrefixText) prefaceParts.push(`Önemli Uyarı: ${urgentPrefixText}.`);
+    if (blindDirection) prefaceParts.push(blindDirection);
+
     const t = setTimeout(() => {
-      startPlayback();
+      if (prefaceParts.length > 0 && (resolvedVideo || resolvedAudio)) {
+        speak(`${title}. ${prefaceParts.join(' ')}`, {
+          rate: speechRate,
+          onDone: () => startPlaybackRef.current(),
+        });
+      } else {
+        startPlaybackRef.current();
+      }
     }, 180);
 
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, blindAssistMode, title]);
 
   useEffect(() => {
     if (!awaitingFirstTouchForNfc) return;
-    const onTouch = () => {
+    const onTouch = (ev: Event) => {
+      const target = ev.target instanceof HTMLElement ? ev.target : null;
+      if (target?.closest('[data-voice-control="true"], a[href^="tel:"]')) return;
       setAwaitingFirstTouchForNfc(false);
-      startPlayback();
+      startPlaybackRef.current();
     };
     window.addEventListener('pointerdown', onTouch, { once: true });
     return () => window.removeEventListener('pointerdown', onTouch);
-  }, [awaitingFirstTouchForNfc, startPlayback]);
+  }, [awaitingFirstTouchForNfc]);
 
   // Silent Double-Tap & Shake-to-Play
   useEffect(() => {
@@ -354,44 +363,82 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     };
   }, [enableBlindAssistMode, togglePlay]);
 
+  // Unified Voice Command Action Bridge from VoiceAssistantProvider
+  useEffect(() => {
+    const onPauseForMic = () => {
+      if (videoElRef.current) videoElRef.current.pause();
+      if (audioElRef.current) audioElRef.current.pause();
+      setIsPlaying(false);
+    };
+
+    const onVoiceAction = (ev: Event) => {
+      const detail = (ev as CustomEvent<VoiceActionDetail>).detail;
+      if (!detail) return;
+      if (detail.intent === 'play') startPlayback();
+      else if (detail.intent === 'repeat') restartFromBeginning();
+      else if (detail.intent === 'stop') stopPlayback(true);
+      else if (detail.intent === 'slow') {
+        setSpeechRate(0.85);
+        startPlayback(0.85);
+      } else if (detail.intent === 'normal') {
+        setSpeechRate(1);
+        startPlayback(1);
+      } else if (detail.intent === 'direction') {
+        stopPlayback(false);
+        speak(
+          blindDirection
+            ? `${title} yön tarifi: ${blindDirection}`
+            : `${title} için hastane içi yön tarifi bulunmuyor.`
+        );
+      } else if (detail.intent === 'steps') {
+        if (videoElRef.current) videoElRef.current.pause();
+        if (audioElRef.current) audioElRef.current.pause();
+        setIsPlaying(false);
+      }
+    };
+
+    window.addEventListener('acilora:voice-pause-for-mic', onPauseForMic);
+    window.addEventListener('acilora:voice-action', onVoiceAction);
+    return () => {
+      window.removeEventListener('acilora:voice-pause-for-mic', onPauseForMic);
+      window.removeEventListener('acilora:voice-action', onVoiceAction);
+    };
+  }, [blindDirection, restartFromBeginning, speak, startPlayback, stopPlayback, title]);
+
   const handleVoiceCommand = () => {
-    if (listeningCommand) {
-      stopVoiceCommandRef.current?.();
-      setListeningCommand(false);
-      return;
+    if (!isListening && !continuousListening) {
+      if (videoElRef.current) videoElRef.current.pause();
+      if (audioElRef.current) audioElRef.current.pause();
+      setIsPlaying(false);
     }
-    stopPlayback(false);
-    stopVoiceCommandRef.current = listenSingleVoiceCommand(
-      (intent) => {
-        if (intent === 'play' || intent === 'repeat') startPlayback();
-        else if (intent === 'stop') stopPlayback(true);
-        else if (intent === 'slow') {
-          setSpeechRate(0.85);
-          startPlayback(0.85);
-        } else if (intent === 'normal') {
-          setSpeechRate(1);
-          startPlayback(1);
-        } else if (intent === 'call112') {
-          window.location.href = 'tel:112';
-        }
-      },
-      (active) => setListeningCommand(active)
-    );
+    toggleListening();
   };
 
+  const micActive = isListening || continuousListening;
   const progressPct = duration > 0 ? Math.min(100, Math.round((currentTime / duration) * 100)) : 0;
 
   return (
     <div className="space-y-2.5">
-      {awaitingFirstTouchForNfc && (
+      {(awaitingFirstTouchForNfc || needsTouchUnlock) ? (
         <button
           type="button"
+          data-voice-control="true"
           onClick={() => startPlayback()}
-          className="w-full min-h-[48px] rounded-xl bg-[#0D6E6E] px-4 py-2.5 text-left text-white font-display text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 cursor-pointer"
+          className="w-full min-h-[48px] rounded-xl bg-[#0D6E6E] hover:bg-[#0B5C5C] px-4 py-2.5 text-left text-white font-display text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 cursor-pointer"
         >
-          <span>Videoyu başlatmak için ekrana dokunun</span>
+          <span>Videoyu ve sesli anlatımı başlatmak için dokunun</span>
           <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
         </button>
+      ) : (
+        micActive &&
+        voiceStatusMessage && (
+          <div
+            role="status"
+            className="rounded-xl border border-[#5EEAD4]/35 bg-[#0D6E6E]/25 px-3.5 py-2 text-xs font-bold text-[#5EEAD4]"
+          >
+            {voiceStatusMessage}
+          </div>
+        )
       )}
 
       {/* CLEAN UNOBSTRUCTED 9:16 VERTICAL VIDEO FRAME (Burned-in subtitles stay 100% visible!) */}
@@ -529,24 +576,23 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
               {speechRate === 0.85 ? '0.85x' : '1.0x'}
             </button>
 
-            {speechCmdAvailable && (
-              <button
-                type="button"
-                onClick={handleVoiceCommand}
-                aria-pressed={listeningCommand}
-                aria-label="Sesli Komut"
-                className={cn(
-                  'min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-white cursor-pointer',
-                  listeningCommand ? 'bg-[#B91C1C]' : 'bg-white/10 hover:bg-white/18'
-                )}
-              >
-                {listeningCommand ? (
-                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-              </button>
-            )}
+            <button
+              type="button"
+              data-voice-control="true"
+              onClick={handleVoiceCommand}
+              aria-pressed={micActive}
+              aria-label={micActive ? 'Sesli Komutu Durdur' : 'Sesli Komut Ver'}
+              className={cn(
+                'min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-white cursor-pointer',
+                micActive ? 'bg-[#B91C1C]' : 'bg-white/10 hover:bg-white/18'
+              )}
+            >
+              {micActive ? (
+                <MicOff className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
       </div>

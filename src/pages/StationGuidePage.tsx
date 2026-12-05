@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronDown, ChevronUp, PhoneCall, ShieldAlert, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Mic, MicOff, PhoneCall, ShieldAlert, X } from 'lucide-react';
 import { useAcilora } from '@/store/aciloraStore';
+import { useVoiceAssistant, type VoiceActionDetail } from '@/context/VoiceAssistantContext';
 import { VoiceAndVideoGuide } from '@/components/media/VoiceAndVideoGuide';
 import { cn } from '@/lib/utils';
 
 export const StationGuidePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const { guides, alerts } = useAcilora();
+  const { speak, isListening, continuousListening, toggleListening } = useVoiceAssistant();
   const [showSteps, setShowSteps] = useState(false);
 
   const guide =
@@ -21,6 +23,28 @@ export const StationGuidePage: React.FC = () => {
       document.title = `${guide.title} | Acilora`;
     }
   }, [guide]);
+
+  useEffect(() => {
+    if (!guide) return;
+    const onVoiceAction = (ev: Event) => {
+      const detail = (ev as CustomEvent<VoiceActionDetail>).detail;
+      if (!detail) return;
+      if (detail.intent === 'steps') {
+        setShowSteps(true);
+        if (guide.steps.length > 0) {
+          speak(
+            `${guide.title} adımları. ${guide.steps
+              .map((step, idx) => `${idx + 1}. adım: ${step}`)
+              .join(' ')}`
+          );
+        } else {
+          speak(`${guide.title} için yazılı adım bulunmuyor.`);
+        }
+      }
+    };
+    window.addEventListener('acilora:voice-action', onVoiceAction);
+    return () => window.removeEventListener('acilora:voice-action', onVoiceAction);
+  }, [guide, speak]);
 
   if (!guide) return null;
 
@@ -41,13 +65,40 @@ export const StationGuidePage: React.FC = () => {
           {guide.title}
         </h1>
 
-        <Link
-          to="/"
-          aria-label="Kapat ve Ana Sayfaya Dön"
-          className="w-10 h-10 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"
-        >
-          <X className="w-5 h-5" aria-hidden="true" />
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-voice-control="true"
+            onClick={() => {
+              if (!isListening && !continuousListening) {
+                window.dispatchEvent(new CustomEvent('acilora:voice-pause-for-mic'));
+              }
+              toggleListening();
+            }}
+            aria-pressed={isListening || continuousListening}
+            aria-label={isListening || continuousListening ? 'Sesli Komutu Durdur' : 'Sesli Komut Ver'}
+            className={cn(
+              'w-10 h-10 rounded-full flex items-center justify-center text-white shrink-0 transition-colors cursor-pointer',
+              isListening || continuousListening
+                ? 'bg-[#B91C1C] hover:bg-red-700'
+                : 'bg-white/12 hover:bg-white/20'
+            )}
+          >
+            {isListening || continuousListening ? (
+              <MicOff className="w-4.5 h-4.5" aria-hidden="true" />
+            ) : (
+              <Mic className="w-4.5 h-4.5" aria-hidden="true" />
+            )}
+          </button>
+
+          <Link
+            to="/"
+            aria-label="Kapat ve Ana Sayfaya Dön"
+            className="w-10 h-10 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </Link>
+        </div>
       </header>
 
       {/* Optional Slim Critical Alert */}

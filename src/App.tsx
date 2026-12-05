@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AciloraProvider } from '@/store/aciloraStore';
+import { VoiceAssistantProvider } from '@/context/VoiceAssistantContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { HomePage } from '@/pages/HomePage';
 
@@ -48,18 +49,20 @@ export function App() {
             <Route
               path="*"
               element={
-                <AppShell>
-                  <Routes>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/rehber/:slug" element={<StationGuidePage />} />
-                    <Route path="/istasyon/:slug" element={<LegacyStationRedirect />} />
-                    <Route path="/ilk-yardim" element={<Navigate to="/?kategori=ilk-yardim" replace />} />
-                    <Route path="/kvkk" element={<KvkkPage />} />
-                    <Route path="/gizlilik-politikasi" element={<PrivacyPolicyPage />} />
-                    <Route path="/cerez-politikasi" element={<CookiePolicyPage />} />
-                    <Route path="*" element={<NotFoundPage />} />
-                  </Routes>
-                </AppShell>
+                <VoiceAssistantProvider>
+                  <AppShell>
+                    <Routes>
+                      <Route path="/" element={<HomePage />} />
+                      <Route path="/rehber/:slug" element={<StationGuidePage />} />
+                      <Route path="/istasyon/:slug" element={<LegacyStationRedirect />} />
+                      <Route path="/ilk-yardim" element={<Navigate to="/?kategori=ilk-yardim" replace />} />
+                      <Route path="/kvkk" element={<KvkkPage />} />
+                      <Route path="/gizlilik-politikasi" element={<PrivacyPolicyPage />} />
+                      <Route path="/cerez-politikasi" element={<CookiePolicyPage />} />
+                      <Route path="*" element={<NotFoundPage />} />
+                    </Routes>
+                  </AppShell>
+                </VoiceAssistantProvider>
               }
             />
           </Routes>

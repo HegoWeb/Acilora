@@ -1,6 +1,9 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { sanitizeSafeUrl, sanitizeText } from '@/lib/utils';
-import { detectSystemAccessibilityPreference } from '@/lib/blindAccessibility';
+import {
+  detectAssistiveTouchActivation,
+  detectSystemAccessibilityPreference,
+} from '@/lib/blindAccessibility';
 
 /** Category key (slug). Categories are managed from the admin panel. */
 export type GuideCategory = string;
@@ -747,9 +750,10 @@ function loadInitialState(): PlatformState {
           })),
           alerts: Array.isArray(parsed.alerts) ? parsed.alerts : DEFAULT_ALERTS,
           categories: sanitizeCategories(parsed.categories) || DEFAULT_CATEGORIES,
-          highLegibility: Boolean(parsed.highLegibility) || sys.prefersHighContrast,
+          highLegibility:
+            Boolean(parsed.highLegibility) || sys.prefersHighContrast || sys.largeOsFontScale,
           blindAssistMode:
-            Boolean(parsed.blindAssistMode) || sys.prefersHighContrast || sys.isAutoVoiceUrl,
+            Boolean(parsed.blindAssistMode) || sys.shouldAutoEnableBlindAssist,
         };
       }
     }
@@ -760,8 +764,8 @@ function loadInitialState(): PlatformState {
     guides: DEFAULT_GUIDES,
     alerts: DEFAULT_ALERTS,
     categories: DEFAULT_CATEGORIES,
-    highLegibility: sys.prefersHighContrast,
-    blindAssistMode: sys.prefersHighContrast || sys.isAutoVoiceUrl,
+    highLegibility: sys.prefersHighContrast || sys.largeOsFontScale,
+    blindAssistMode: sys.shouldAutoEnableBlindAssist,
   };
 }
 
@@ -773,6 +777,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   useEffect(() => {
     document.documentElement.dataset.legibility = state.highLegibility ? 'high' : 'normal';
+    document.documentElement.dataset.blindAssist = state.blindAssistMode ? 'on' : 'off';
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -781,33 +786,49 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [state]);
 
   useEffect(() => {
-    const contrastMq = window.matchMedia?.('(prefers-contrast: more)');
-    const onContrastChange = (ev: MediaQueryListEvent) => {
+    const contrastQueries = [
+      '(prefers-contrast: more)',
+      '(forced-colors: active)',
+      '(inverted-colors: inverted)',
+      '(prefers-reduced-transparency: reduce)',
+    ]
+      .map((q) => window.matchMedia?.(q))
+      .filter((mq): mq is MediaQueryList => Boolean(mq));
+
+    const onMediaAssistChange = (ev: MediaQueryListEvent) => {
       if (ev.matches) {
         setState((prev) => ({ ...prev, highLegibility: true, blindAssistMode: true }));
       }
     };
-    contrastMq?.addEventListener?.('change', onContrastChange);
+    contrastQueries.forEach((mq) => mq.addEventListener?.('change', onMediaAssistChange));
 
     let recentKeyboard = false;
+    let keyboardTimer: ReturnType<typeof setTimeout> | null = null;
     const onKeyDown = () => {
       recentKeyboard = true;
-      setTimeout(() => {
+      if (keyboardTimer) clearTimeout(keyboardTimer);
+      keyboardTimer = setTimeout(() => {
         recentKeyboard = false;
-      }, 400);
+      }, 450);
     };
-    const onClickCapture = (ev: MouseEvent) => {
-      if (ev.detail === 0 && !recentKeyboard && !window.location.pathname.startsWith('/yonetim-paneli')) {
+
+    const onAssistClickCapture = (ev: MouseEvent) => {
+      if (
+        !window.location.pathname.startsWith('/yonetim-paneli') &&
+        detectAssistiveTouchActivation(ev, recentKeyboard)
+      ) {
         setState((prev) => (prev.blindAssistMode ? prev : { ...prev, blindAssistMode: true }));
       }
     };
+
     window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('click', onClickCapture, true);
+    window.addEventListener('click', onAssistClickCapture, true);
 
     return () => {
-      contrastMq?.removeEventListener?.('change', onContrastChange);
+      if (keyboardTimer) clearTimeout(keyboardTimer);
+      contrastQueries.forEach((mq) => mq.removeEventListener?.('change', onMediaAssistChange));
       window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('click', onClickCapture, true);
+      window.removeEventListener('click', onAssistClickCapture, true);
     };
   }, []);
 
