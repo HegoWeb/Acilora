@@ -128,7 +128,8 @@ const QrPreviewBox: React.FC<{
   return (
     <img
       src={qr}
-      alt={alt}
+      alt="Acilora bölüm erişim QR kodu"
+      aria-label={alt}
       width={size}
       height={size}
       style={{ width: size, height: size }}
@@ -672,7 +673,8 @@ export const AdminPanelPage: React.FC = () => {
         <div className="hidden lg:flex lg:col-span-6 relative bg-[#0B192C] text-white p-12 flex-col justify-between overflow-hidden">
           <img
             src="/images/acil-giris.webp"
-            alt=""
+            alt="Acilora hastane acil servis kurumsal giriş arka plan görseli"
+            aria-hidden="true"
             width={960}
             height={540}
             className="absolute inset-0 w-full h-full object-cover opacity-22 mix-blend-luminosity"
@@ -1009,9 +1011,9 @@ export const AdminPanelPage: React.FC = () => {
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                <h2 className="font-display text-2xl font-extrabold text-[#0B192C]">
                   Bölüm İçerikleri, Videolar ve Sesli Anlatımlar
-                </h1>
+                </h2>
                 <p className="text-sm text-slate-600 mt-0.5">
                   Tüm acil servis bölümlerini ve ilk yardım konularını buradan ekleyebilir, düzenleyebilir veya silebilirsiniz.
                 </p>
@@ -1092,7 +1094,8 @@ export const AdminPanelPage: React.FC = () => {
                     <div className="flex items-center gap-4 min-w-0">
                       <img
                         src={g.imageUrl}
-                        alt=""
+                        alt="Acilora rehber içerik kapak önizlemesi"
+                        aria-label={g.title}
                         width={80}
                         height={52}
                         className="w-20 h-[52px] rounded-lg object-cover bg-slate-200 shrink-0 hidden sm:block"
@@ -1216,9 +1219,9 @@ export const AdminPanelPage: React.FC = () => {
               onSubmit={handleSaveContent}
               className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 space-y-6 shadow-xs"
             >
-              <h1 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] border-b border-slate-100 pb-4">
+              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B192C] border-b border-slate-100 pb-4">
                 {isNewItem ? 'Yeni Bölüm / İlk Yardım İçeriği Ekle' : `İçeriği Düzenle: ${editingGuide.title}`}
-              </h1>
+              </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5 sm:col-span-2">
@@ -1594,9 +1597,9 @@ export const AdminPanelPage: React.FC = () => {
         {section === 'categories' && (
           <div className="space-y-6 max-w-3xl">
             <div>
-              <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+              <h2 className="font-display text-2xl font-extrabold text-[#0B192C]">
                 Kategoriler
-              </h1>
+              </h2>
               <p className="text-sm text-slate-600 mt-0.5">
                 Hasta ekranındaki başlık gruplarını (örn. &ldquo;Acil Servis Süreci&rdquo;) buradan
                 ekleyebilir, yeniden adlandırabilir ve sıralayabilirsiniz.
@@ -1794,9 +1797,9 @@ export const AdminPanelPage: React.FC = () => {
         {section === 'alerts' && (
           <div className="space-y-6">
             <div>
-              <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+              <h2 className="font-display text-2xl font-extrabold text-[#0B192C]">
                 Önemli Acil Uyarılar ve Duyurular
-              </h1>
+              </h2>
               <p className="text-sm text-slate-600 mt-0.5">
                 Hastaların QR okuttuğunda ekranın en üstünde göreceği ve sesli dinleyeceği önemli uyarıları buradan yönetin.
               </p>
@@ -1975,9 +1978,9 @@ export const AdminPanelPage: React.FC = () => {
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
                 <div>
-                  <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                  <h2 className="font-display text-2xl font-extrabold text-[#0B192C]">
                     Ana Sayfa &amp; Bölüm QR Kodları / NFC Etiketleri
-                  </h1>
+                  </h2>
                   <p className="text-sm text-slate-600 mt-0.5">
                     Ana sayfa QR kodu tüm videoların listesini açar; NFC etiket linki (?oto=1) ise görme engelliler için otomatik sesli anlatım ve sesli komutu başlatır.
                   </p>
@@ -2129,9 +2132,9 @@ export const AdminPanelPage: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                <h2 className="font-display text-2xl font-extrabold text-[#0B192C]">
                   Anonim QR / NFC &amp; Video Kullanım İstatistikleri
-                </h1>
+                </h2>
                 <p className="text-sm text-slate-600 mt-0.5">
                   KVKK gereği hiçbir IP adresi, kimlik veya kişisel veri tutulmaz; yalnızca toplam açılma sayaçları gösterilir.
                 </p>
@@ -2280,9 +2283,9 @@ export const AdminPanelPage: React.FC = () => {
         {section === 'security' && (
           <div className="max-w-2xl space-y-5">
             <div>
-              <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+              <h2 className="font-display text-2xl font-extrabold text-[#0B192C]">
                 Yönetici Hesap, Yedekleme ve Bakım
-              </h1>
+              </h2>
               <p className="text-sm text-slate-600 mt-0.5">
                 Kurumsal parolanızı güncelleyebilir, içerik yedeği alabilir ve kullanılmayan medya dosyalarını temizleyebilirsiniz.
               </p>
@@ -2535,7 +2538,8 @@ export const AdminPanelPage: React.FC = () => {
               {highResQr && (
                 <img
                   src={highResQr}
-                  alt={`${qrModalTarget.title} QR kodu`}
+                  alt="Acilora yüksek çözünürlüklü baskı QR kodu"
+                  aria-label={`${qrModalTarget.title} QR kodu`}
                   width={220}
                   height={220}
                   className="mx-auto w-[220px] h-[220px]"

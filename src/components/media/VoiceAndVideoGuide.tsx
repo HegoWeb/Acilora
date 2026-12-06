@@ -562,7 +562,8 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
         ) : (
           <img
             src={resolvedPoster}
-            alt={imageAlt}
+            alt="Acilora hasta bilgilendirme rehber görseli"
+            aria-label={imageAlt || title}
             width={540}
             height={960}
             fetchPriority="high"
