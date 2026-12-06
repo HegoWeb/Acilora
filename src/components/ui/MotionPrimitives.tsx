@@ -1,132 +1,7 @@
 import React, { useEffect, useId, useRef } from 'react';
-import { motion, useInView, useMotionValue, useSpring } from 'motion/react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-/* 1. MagicUI Marquee */
-interface MarqueeProps extends React.ComponentPropsWithoutRef<'div'> {
-  reverse?: boolean;
-  pauseOnHover?: boolean;
-  children: React.ReactNode;
-  repeat?: number;
-}
-
-export const Marquee: React.FC<MarqueeProps> = ({
-  className,
-  reverse = false,
-  pauseOnHover = true,
-  children,
-  repeat = 4,
-  ...props
-}) => {
-  return (
-    <div
-      {...props}
-      className={cn(
-        'group flex overflow-hidden py-3 [--duration:36s] [--gap:2rem] gap-[var(--gap)]',
-        className
-      )}
-    >
-      {Array.from({ length: repeat }).map((_, idx) => (
-        <div
-          key={idx}
-          className={cn(
-            'flex shrink-0 justify-around items-center gap-[var(--gap)] animate-marquee',
-            pauseOnHover && 'group-hover:[animation-play-state:paused]',
-            reverse && '[animation-direction:reverse]'
-          )}
-        >
-          {children}
-        </div>
-      ))}
-    </div>
-  );
-};
-
-/* 2. MagicUI NumberTicker */
-interface NumberTickerProps {
-  value: number;
-  suffix?: string;
-  prefix?: string;
-  decimalPlaces?: number;
-  className?: string;
-}
-
-export const NumberTicker: React.FC<NumberTickerProps> = ({
-  value,
-  suffix = '',
-  prefix = '',
-  decimalPlaces = 0,
-  className,
-}) => {
-  const ref = useRef<HTMLSpanElement>(null);
-  const motionVal = useMotionValue(0);
-  const springVal = useSpring(motionVal, { damping: 48, stiffness: 120 });
-  const isInView = useInView(ref, { once: true, margin: '0px' });
-
-  useEffect(() => {
-    if (isInView) {
-      motionVal.set(value);
-    }
-  }, [isInView, motionVal, value]);
-
-  useEffect(() => {
-    const unsub = springVal.on('change', (latest) => {
-      if (ref.current) {
-        const formatted = Intl.NumberFormat('tr-TR', {
-          minimumFractionDigits: decimalPlaces,
-          maximumFractionDigits: decimalPlaces,
-        }).format(Number(latest.toFixed(decimalPlaces)));
-        ref.current.textContent = `${prefix}${formatted}${suffix}`;
-      }
-    });
-    return () => unsub();
-  }, [springVal, decimalPlaces, prefix, suffix]);
-
-  return (
-    <span ref={ref} className={cn('tabular-nums inline-block', className)}>
-      {prefix}
-      {value}
-      {suffix}
-    </span>
-  );
-};
-
-/* 3. ReactBits BlurText Reveal */
-interface BlurTextProps {
-  text: string;
-  className?: string;
-  delayStep?: number;
-}
-
-export const BlurText: React.FC<BlurTextProps> = ({
-  text,
-  className,
-  delayStep = 0.055,
-}) => {
-  const words = text.split(' ');
-  return (
-    <span className={cn('inline-flex flex-wrap gap-x-[0.28em]', className)}>
-      {words.map((word, idx) => (
-        <motion.span
-          key={`${word}-${idx}`}
-          initial={{ opacity: 0, filter: 'blur(8px)', y: 14 }}
-          animate={{ opacity: 1, filter: 'blur(0px)', y: 0 }}
-          transition={{
-            duration: 0.55,
-            delay: idx * delayStep,
-            ease: [0.22, 1, 0.36, 1],
-          }}
-          className="inline-block"
-        >
-          {word}
-        </motion.span>
-      ))}
-    </span>
-  );
-};
-
-/* 4. Modern Web Guidance Native Accessible Modal Dialog (light-dismiss + Safari fallback + overscroll contain) */
 interface AccessibleDialogProps {
   open: boolean;
   onClose: () => void;
@@ -224,7 +99,6 @@ export const AccessibleModalDialog: React.FC<AccessibleDialogProps> = ({
   );
 };
 
-/* 5. Modern Web Guidance: Sync :user-invalid with aria-invalid + dynamic aria-describedby */
 export function useAccessibleFormValidation(
   formRef: React.RefObject<HTMLFormElement | null>
 ) {

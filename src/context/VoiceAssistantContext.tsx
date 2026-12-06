@@ -9,6 +9,8 @@ import React, {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAcilora, type GuideItem } from '@/store/aciloraStore';
+import { LANG_SPEECH_LOCALE, getLocalizedCategoryTitle, getLocalizedGuide } from '@/lib/i18n';
+import { trackAnonymousHit } from '@/lib/analytics';
 import {
   HAPTIC_PATTERNS,
   detectSystemAccessibilityPreference,
@@ -57,6 +59,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     categories,
     highLegibility,
     blindAssistMode,
+    lang,
     toggleHighLegibility,
     toggleBlindAssistMode,
     enableBlindAssistMode,
@@ -94,15 +97,17 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const guidesRef = useRef(guides);
   const categoriesRef = useRef(categories);
   const locationPathRef = useRef(location.pathname);
+  const langRef = useRef(lang);
 
   useEffect(() => {
     guidesRef.current = guides;
     categoriesRef.current = categories;
     locationPathRef.current = location.pathname;
+    langRef.current = lang;
     if (location.pathname.startsWith('/rehber/')) {
       pendingNarrationRef.current = '';
     }
-  }, [guides, categories, location.pathname]);
+  }, [guides, categories, location.pathname, lang]);
 
   const stopListeningInternal = useCallback((clearContinuousFlag: boolean) => {
     stopSttRef.current?.();
@@ -147,6 +152,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       setIsSpeaking(true);
 
       stopTtsRef.current = speakTurkishText(clean, {
+        lang: LANG_SPEECH_LOCALE[langRef.current],
         rate: opts.rate ?? 1,
         onStart: () => {
           isSpeakingRef.current = true;
@@ -192,21 +198,36 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const buildTopicsSummarySpeech = useCallback(() => {
     const activeGuides = guidesRef.current;
     const activeCategories = categoriesRef.current;
+    const activeLang = langRef.current;
     const sections = activeCategories
       .map((cat) => {
         const items = activeGuides.filter((g) => g.category === cat.key);
         if (items.length === 0) return '';
-        const names = items.map((i) => i.shortLabel || i.title).join(', ');
-        return `${cat.title}: ${names}.`;
+        const names = items
+          .map((i) => {
+            const loc = getLocalizedGuide(i, activeLang);
+            return loc.shortLabel || loc.title;
+          })
+          .join(', ');
+        return `${getLocalizedCategoryTitle(cat, activeLang)}: ${names}.`;
       })
       .filter(Boolean);
 
     if (sections.length === 0) {
-      return `Toplam ${activeGuides.length} rehber bulunuyor: ${activeGuides
-        .map((g) => g.shortLabel || g.title)
+      return `${activeGuides.length} ${activeGuides
+        .map((g) => {
+          const loc = getLocalizedGuide(g, activeLang);
+          return loc.shortLabel || loc.title;
+        })
         .join(', ')}.`;
     }
 
+    if (activeLang === 'en') {
+      return `${activeGuides.length} topics available. Say the topic name to open it. ${sections.join(' ')}`;
+    }
+    if (activeLang === 'ar') {
+      return `يوجد ${activeGuides.length} موضوعاً. قل اسم الموضوع لفتحه. ${sections.join(' ')}`;
+    }
     return `Toplam ${activeGuides.length} konu var. Dinlemek için konu adını söyleyin. ${sections.join(' ')}`;
   }, []);
 
@@ -220,6 +241,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const handleParsedCommand = useCallback(
     (parsed: ParsedVoiceCommand<GuideItem>) => {
       setLastTranscript(parsed.rawText);
+      if (parsed.intent !== 'unknown') {
+        trackAnonymousHit({ type: 'voice', lang: langRef.current });
+      }
 
       if (parsed.intent === 'call112') {
         stopSpeaking();
@@ -358,6 +382,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
       stopSttRef.current = startContinuousVoiceListener<GuideItem>({
         guides: guidesRef.current,
+        lang: LANG_SPEECH_LOCALE[langRef.current],
         continuousRestart: continuous,
         isTtsSpeaking: () => isSpeakingRef.current,
         onCommand: handleParsedCommand,
@@ -450,6 +475,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     } else {
       suppressHomeAutoNarrateRef.current = true;
       enableBlindAssistMode();
+      trackAnonymousHit({ type: 'blind', lang: langRef.current });
       triggerHaptic(HAPTIC_PATTERNS.startVoice);
       if (locationPathRef.current === '/') {
         const msg =

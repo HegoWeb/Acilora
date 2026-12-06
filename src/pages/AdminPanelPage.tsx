@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BarChart3,
   BellRing,
   Check,
   CheckCircle2,
@@ -27,11 +28,13 @@ import {
   Plus,
   Printer,
   QrCode,
+  RefreshCw,
   Search,
   ShieldCheck,
   Smartphone,
   Tags,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -57,6 +60,20 @@ interface AdminUserProfile {
   email: string;
   name: string;
   role: string;
+  usingDefaultPassword?: boolean;
+}
+
+interface AnalyticsSummary {
+  totals: {
+    homeViews: number;
+    guideViews: number;
+    nfcScans: number;
+    voiceCommands: number;
+    blindModeHits: number;
+  };
+  bySlug: Record<string, number>;
+  byLang: Record<string, number>;
+  byDay: Record<string, number>;
 }
 
 const STOCK_HOSPITAL_IMAGES = [
@@ -127,6 +144,8 @@ export const AdminPanelPage: React.FC = () => {
     categories,
     upsertGuide,
     deleteGuide,
+    moveGuide,
+    importPlatformState,
     addAlert,
     toggleAlertActive,
     deleteAlert,
@@ -154,8 +173,13 @@ export const AdminPanelPage: React.FC = () => {
 
   // Sidebar section state
   const [section, setSection] = useState<
-    'list' | 'editor' | 'alerts' | 'categories' | 'qrcodes' | 'security'
+    'list' | 'editor' | 'alerts' | 'categories' | 'qrcodes' | 'analytics' | 'security'
   >('list');
+  const [analyticsData, setAnalyticsData] = useState<AnalyticsSummary | null>(null);
+  const [analyticsBusy, setAnalyticsBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [cleanupMessage, setCleanupMessage] = useState('');
+  const [cleanupBusy, setCleanupBusy] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | GuideCategory>('all');
   const [toastMsg, setToastMsg] = useState('');
@@ -365,6 +389,109 @@ export const AdminPanelPage: React.FC = () => {
       setPwdMessage({ ok: true, text: 'Kurumsal giriş bilgileriniz başarıyla güncellendi.' });
     } catch {
       setPwdMessage({ ok: false, text: 'Bağlantı hatası oluştu.' });
+    }
+  };
+
+  const loadAnalytics = async () => {
+    setAnalyticsBusy(true);
+    try {
+      const res = await fetch('/api/admin/analytics', { credentials: 'same-origin' });
+      if (res.status === 401) {
+        window.dispatchEvent(new CustomEvent('acilora:session-expired'));
+        return;
+      }
+      if (res.ok) {
+        const data = (await res.json()) as AnalyticsSummary;
+        setAnalyticsData(data);
+      }
+    } finally {
+      setAnalyticsBusy(false);
+    }
+  };
+
+  const resetAnalytics = async () => {
+    setAnalyticsBusy(true);
+    try {
+      const res = await fetch('/api/admin/analytics/reset', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      if (res.status === 401) {
+        window.dispatchEvent(new CustomEvent('acilora:session-expired'));
+        return;
+      }
+      const data = await res.json();
+      if (res.ok && data.analytics) {
+        setAnalyticsData(data.analytics);
+        showToast('Anonim kullanım sayaçları sıfırlandı.');
+      }
+    } finally {
+      setAnalyticsBusy(false);
+    }
+  };
+
+  const handleBackupDownload = () => {
+    const payload = JSON.stringify(
+      {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        guides,
+        alerts,
+        categories,
+      },
+      null,
+      2
+    );
+    const blob = new Blob([payload], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `acilora-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupMessage({ ok: true, text: 'Tüm içerik ve kategoriler JSON yedeği olarak indirildi.' });
+  };
+
+  const handleRestoreJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = importPlatformState(parsed);
+      setBackupMessage({ ok: res.ok, text: res.message });
+      if (res.ok) showToast(res.message);
+    } catch {
+      setBackupMessage({ ok: false, text: 'JSON yedek dosyası okunamadı.' });
+    }
+  };
+
+  const handleOrphanMediaCleanup = async () => {
+    setCleanupBusy(true);
+    setCleanupMessage('');
+    try {
+      const res = await fetch('/api/admin/cleanup-media', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      if (res.status === 401) {
+        window.dispatchEvent(new CustomEvent('acilora:session-expired'));
+        return;
+      }
+      const data = await res.json();
+      if (res.ok) {
+        const mb = ((Number(data.freedBytes) || 0) / (1024 * 1024)).toFixed(2);
+        setCleanupMessage(
+          `Temizlik tamamlandı: ${Number(data.removedCount) || 0} kullanılmayan dosya silindi (${mb} MB boşaltıldı).`
+        );
+      } else {
+        setCleanupMessage(data.error || 'Medya temizliği yapılamadı.');
+      }
+    } catch {
+      setCleanupMessage('Sunucu ile bağlantı kurulamadı.');
+    } finally {
+      setCleanupBusy(false);
     }
   };
 
@@ -812,6 +939,23 @@ export const AdminPanelPage: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                setSection('analytics');
+                loadAnalytics();
+              }}
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-left transition-colors cursor-pointer',
+                section === 'analytics'
+                  ? 'bg-[#0D6E6E] text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+              )}
+            >
+              <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">İstatistikler</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setPwdMessage(null);
                 setSection('security');
               }}
@@ -987,6 +1131,33 @@ export const AdminPanelPage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {!searchQuery.trim() && (() => {
+                        const siblings = guides.filter((x) => x.category === g.category);
+                        const pos = siblings.findIndex((x) => x.id === g.id);
+                        return (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={`${g.title} yukarı taşı`}
+                              disabled={pos <= 0}
+                              onClick={() => moveGuide(g.id, -1)}
+                              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`${g.title} aşağı taşı`}
+                              disabled={pos < 0 || pos >= siblings.length - 1}
+                              onClick={() => moveGuide(g.id, 1)}
+                              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 text-slate-700 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </>
+                        );
+                      })()}
+
                       <button
                         type="button"
                         onClick={() => openGuideQrModal(g)}
@@ -1953,22 +2124,189 @@ export const AdminPanelPage: React.FC = () => {
           );
         })()}
 
+        {/* VIEW 4B: ANONYMOUS KVKK-SAFE USAGE ANALYTICS */}
+        {section === 'analytics' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
+                  Anonim QR / NFC &amp; Video Kullanım İstatistikleri
+                </h1>
+                <p className="text-sm text-slate-600 mt-0.5">
+                  KVKK gereği hiçbir IP adresi, kimlik veya kişisel veri tutulmaz; yalnızca toplam açılma sayaçları gösterilir.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={loadAnalytics}
+                  disabled={analyticsBusy}
+                  className="h-10 inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 text-xs font-bold text-[#0B192C] cursor-pointer"
+                >
+                  <RefreshCw className={cn('w-3.5 h-3.5', analyticsBusy && 'animate-spin')} aria-hidden="true" />
+                  Yenile
+                </button>
+                <button
+                  type="button"
+                  onClick={resetAnalytics}
+                  disabled={analyticsBusy}
+                  className="h-10 inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 px-4 text-xs font-bold text-[#B91C1C] cursor-pointer"
+                >
+                  Sayaçları Sıfırla
+                </button>
+              </div>
+            </div>
+
+            {analyticsData ? (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                    <div className="text-xs font-bold text-slate-500">Video / Rehber Açılışı</div>
+                    <div className="font-display text-3xl font-extrabold text-[#0D6E6E] mt-1">
+                      {analyticsData.totals.guideViews}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                    <div className="text-xs font-bold text-slate-500">Ana Sayfa Ziyareti</div>
+                    <div className="font-display text-3xl font-extrabold text-[#0B192C] mt-1">
+                      {analyticsData.totals.homeViews}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                    <div className="text-xs font-bold text-slate-500">NFC / Otomatik Ses (?oto=1)</div>
+                    <div className="font-display text-3xl font-extrabold text-[#0B192C] mt-1">
+                      {analyticsData.totals.nfcScans}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5">
+                    <div className="text-xs font-bold text-slate-500">Sesli Komut Kullanımı</div>
+                    <div className="font-display text-3xl font-extrabold text-[#0B192C] mt-1">
+                      {analyticsData.totals.voiceCommands}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+                    <h2 className="font-display text-lg font-bold text-[#0B192C]">
+                      En Çok Açılan Konular (İlk 10)
+                    </h2>
+                    {Object.keys(analyticsData.bySlug).length === 0 ? (
+                      <p className="text-sm text-slate-500">Henüz kayıtlı konu açılışı bulunmuyor.</p>
+                    ) : (
+                      <div className="divide-y divide-slate-100">
+                        {Object.entries(analyticsData.bySlug)
+                          .sort((a, b) => b[1] - a[1])
+                          .slice(0, 10)
+                          .map(([slug, count]) => {
+                            const g = guides.find((x) => x.slug === slug);
+                            return (
+                              <div key={slug} className="py-2.5 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <div className="text-sm font-bold text-[#0B192C] truncate">
+                                    {g ? g.title : slug}
+                                  </div>
+                                  <div className="font-mono text-[11px] text-slate-400 truncate">
+                                    /rehber/{slug}
+                                  </div>
+                                </div>
+                                <span className="shrink-0 rounded-lg bg-teal-50 px-2.5 py-1 text-xs font-extrabold text-[#0D6E6E]">
+                                  {count}
+                                </span>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-6">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
+                      <h2 className="font-display text-lg font-bold text-[#0B192C]">Dil Dağılımı</h2>
+                      <div className="grid grid-cols-3 gap-3">
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center">
+                          <div className="text-xs font-bold text-slate-500">Türkçe (TR)</div>
+                          <div className="font-display text-xl font-extrabold text-[#0B192C] mt-1">
+                            {analyticsData.byLang.tr || 0}
+                          </div>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center">
+                          <div className="text-xs font-bold text-slate-500">English (EN)</div>
+                          <div className="font-display text-xl font-extrabold text-[#0B192C] mt-1">
+                            {analyticsData.byLang.en || 0}
+                          </div>
+                        </div>
+                        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-center">
+                          <div className="text-xs font-bold text-slate-500">العربية (AR)</div>
+                          <div className="font-display text-xl font-extrabold text-[#0B192C] mt-1">
+                            {analyticsData.byLang.ar || 0}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
+                      <h2 className="font-display text-lg font-bold text-[#0B192C]">
+                        Son 7 Günlük İşlem Toplamı
+                      </h2>
+                      {Object.keys(analyticsData.byDay).length === 0 ? (
+                        <p className="text-sm text-slate-500">Henüz günlük kayıt bulunmuyor.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {Object.entries(analyticsData.byDay)
+                            .sort((a, b) => b[0].localeCompare(a[0]))
+                            .slice(0, 7)
+                            .map(([day, count]) => (
+                              <div key={day} className="flex items-center justify-between text-xs">
+                                <span className="font-mono text-slate-600">{day}</span>
+                                <span className="font-bold text-[#0B192C]">{count} etkileşim</span>
+                              </div>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                İstatistikler yükleniyor...
+              </div>
+            )}
+          </div>
+        )}
+
         {/* VIEW 5: CORPORATE ACCOUNT & PASSWORD SECURITY */}
         {section === 'security' && (
-          <div className="max-w-xl space-y-5">
+          <div className="max-w-2xl space-y-5">
             <div>
               <h1 className="font-display text-2xl font-extrabold text-[#0B192C]">
-                Yönetici Hesap ve Parola Güvenliği
+                Yönetici Hesap, Yedekleme ve Bakım
               </h1>
               <p className="text-sm text-slate-600 mt-0.5">
-                Kurumsal giriş e-posta adresinizi ve parolanızı buradan güncelleyebilirsiniz.
+                Kurumsal parolanızı güncelleyebilir, içerik yedeği alabilir ve kullanılmayan medya dosyalarını temizleyebilirsiniz.
               </p>
             </div>
+
+            {adminUser.usingDefaultPassword && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-start gap-3 text-xs sm:text-sm text-amber-950"
+              >
+                <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <strong>Güvenlik Önerisi:</strong> Sistem şu an fabrika çıkışı varsayılan parolayla çalışıyor. Aşağıdaki formdan yeni, güçlü bir kurumsal parola belirlemeniz önerilir.
+                </div>
+              </div>
+            )}
 
             <form
               onSubmit={handleChangePassword}
               className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 space-y-4"
             >
+              <h2 className="font-display text-lg font-bold text-[#0B192C]">
+                Kurumsal Giriş Bilgileri
+              </h2>
               <div className="space-y-1.5">
                 <label htmlFor="sec-email" className="block text-xs font-bold text-[#0B192C]">
                   Kurumsal Yönetici E-Posta Adresi
@@ -2037,6 +2375,82 @@ export const AdminPanelPage: React.FC = () => {
                 </button>
               </div>
             </form>
+
+            {/* DATA BACKUP & RESTORE CARD */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0B192C]">
+                  Veri Yedekleme ve Geri Yükleme
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Tüm rehber başlıklarını, kategorileri ve acil uyarıları tek tıkla JSON yedeği olarak indirebilir veya yedekten geri yükleyebilirsiniz.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleBackupDownload}
+                  className="h-10 inline-flex items-center gap-2 rounded-xl bg-[#0B192C] hover:bg-slate-800 px-4 text-xs font-bold text-white cursor-pointer"
+                >
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                  JSON Yedeği İndir
+                </button>
+                <label className="h-10 inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 px-4 text-xs font-bold text-[#0B192C] cursor-pointer">
+                  <Upload className="w-4 h-4 text-[#0D6E6E]" aria-hidden="true" />
+                  <span>Yedekten Geri Yükle (.json)</span>
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleRestoreJson}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+              {backupMessage && (
+                <div
+                  role="status"
+                  className={cn(
+                    'rounded-xl px-4 py-2.5 text-xs font-bold',
+                    backupMessage.ok
+                      ? 'bg-emerald-50 border border-emerald-200 text-[#065F46]'
+                      : 'bg-red-50 border border-red-200 text-[#B91C1C]'
+                  )}
+                >
+                  {backupMessage.text}
+                </div>
+              )}
+            </div>
+
+            {/* ORPHAN MEDIA CLEANUP CARD */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0B192C]">
+                  Depolama Bakımı (Artık Medya Temizliği)
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Silinen veya videosu değiştirilen içeriklerden sunucuda kalan sahipsiz medya dosyalarını temizler.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleOrphanMediaCleanup}
+                  disabled={cleanupBusy}
+                  className="h-10 inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-4 text-xs font-bold text-[#0B192C] cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4 text-[#B91C1C]" aria-hidden="true" />
+                  {cleanupBusy ? 'Temizleniyor...' : 'Kullanılmayan Medyayı Temizle'}
+                </button>
+              </div>
+              {cleanupMessage && (
+                <div
+                  role="status"
+                  className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-2.5 text-xs font-bold text-[#0B192C]"
+                >
+                  {cleanupMessage}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>

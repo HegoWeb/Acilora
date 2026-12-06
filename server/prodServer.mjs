@@ -80,6 +80,8 @@ const server = http.createServer((req, res) => {
           cleanRel.startsWith('videos/')
         ) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (cleanRel === 'sw.js') {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         }
 
         const range = req.headers.range;

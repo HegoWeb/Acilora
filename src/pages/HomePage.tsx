@@ -26,6 +26,13 @@ import {
 } from 'lucide-react';
 import { useAcilora, type GuideItem } from '@/store/aciloraStore';
 import { useVoiceAssistant } from '@/context/VoiceAssistantContext';
+import {
+  UI_STRINGS,
+  getLocalizedCategoryTitle,
+  getLocalizedGuide,
+  type AppLang,
+} from '@/lib/i18n';
+import { trackAnonymousHit } from '@/lib/analytics';
 import { cn, startAppViewTransition } from '@/lib/utils';
 
 function getButtonVisual(item: GuideItem): {
@@ -81,7 +88,8 @@ function getButtonVisual(item: GuideItem): {
 }
 
 export const HomePage: React.FC = () => {
-  const { guides, alerts, categories, blindAssistMode } = useAcilora();
+  const { guides, alerts, categories, blindAssistMode, lang, setLang } = useAcilora();
+  const t = UI_STRINGS[lang];
   const {
     isSpeaking,
     isListening,
@@ -98,10 +106,26 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const hasAutoNarratedRef = useRef(false);
+  const trackedHomeRef = useRef(false);
 
   useEffect(() => {
-    document.title = 'Acilora — Acil ve Hasta Eğitim Videoları';
-  }, []);
+    document.title =
+      lang === 'en'
+        ? 'Acilora — Emergency & Patient Education Videos'
+        : lang === 'ar'
+        ? 'Acilora — فيديوهات الطوارئ وتثقيف المرضى'
+        : 'Acilora — Acil ve Hasta Eğitim Videoları';
+  }, [lang]);
+
+  useEffect(() => {
+    if (trackedHomeRef.current) return;
+    trackedHomeRef.current = true;
+    trackAnonymousHit({ type: 'home', lang });
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('oto') === '1' || params.get('nfc') === '1') {
+      trackAnonymousHit({ type: 'nfc', lang });
+    }
+  }, [lang]);
 
   const activeAlerts = alerts.filter((a) => a.active && a.targetSlug === 'all');
 
@@ -115,35 +139,46 @@ export const HomePage: React.FC = () => {
 
     const alertLead =
       activeAlerts.length > 0 ? `Önemli Uyarı: ${activeAlerts[0].message}. ` : '';
-    const welcomeText = `${alertLead}Acilora Hasta Bilgilendirme Ana Sayfası. Toplam ${guides.length} görüntülü ve sesli rehber hazır. Dinlemek istediğiniz konunun adını söylemek için Komut düğmesine basın; örneğin Kalp krizi, Triyaj, Heimlich, veya tüm konuları duymak için Konuları say deyin.`;
+    const welcomeText =
+      lang === 'en'
+        ? `${alertLead}Acilora Patient Guide Home. ${guides.length} videos ready. Press the command button and say a topic name like Heart Attack or Triage.`
+        : lang === 'ar'
+        ? `الصفحة الرئيسية لدليل المرضى. يوجد ${guides.length} فيديو متاح. اضغط زر الأمر الصوتي وقل اسم الموضوع.`
+        : `${alertLead}Acilora Hasta Bilgilendirme Ana Sayfası. Toplam ${guides.length} görüntülü ve sesli rehber hazır. Dinlemek istediğiniz konunun adını söylemek için Komut düğmesine basın; örneğin Kalp krizi, Triyaj, Heimlich, veya tüm konuları duymak için Konuları say deyin.`;
     requestPendingNarration(welcomeText);
-  }, [activeAlerts, blindAssistMode, guides.length, requestPendingNarration]);
+  }, [activeAlerts, blindAssistMode, guides.length, lang, requestPendingNarration]);
 
   const trimmedQuery = query.trim().toLocaleLowerCase('tr-TR');
 
   const filteredBySearch = useMemo(() => {
     if (!trimmedQuery) return [];
-    return guides.filter(
-      (g) =>
+    return guides.filter((g) => {
+      const loc = getLocalizedGuide(g, lang);
+      return (
         g.title.toLocaleLowerCase('tr-TR').includes(trimmedQuery) ||
         (g.shortLabel || '').toLocaleLowerCase('tr-TR').includes(trimmedQuery) ||
-        g.summary.toLocaleLowerCase('tr-TR').includes(trimmedQuery)
-    );
-  }, [guides, trimmedQuery]);
+        loc.title.toLocaleLowerCase('tr-TR').includes(trimmedQuery) ||
+        (loc.shortLabel || '').toLocaleLowerCase('tr-TR').includes(trimmedQuery) ||
+        loc.summary.toLocaleLowerCase('tr-TR').includes(trimmedQuery)
+      );
+    });
+  }, [guides, lang, trimmedQuery]);
 
   const openVideo = (slug: string) => {
     startAppViewTransition(() => navigate(`/rehber/${slug}`), 'page-main-heading');
   };
 
   const renderTopicButton = (item: GuideItem) => {
-    const { label, badgeBg, Icon } = getButtonVisual(item);
+    const localized = getLocalizedGuide(item, lang);
+    const { badgeBg, Icon } = getButtonVisual(item);
+    const label = localized.shortLabel || localized.title;
     return (
       <button
         key={item.id}
         type="button"
         data-topic-slug={item.slug}
         onClick={() => openVideo(item.slug)}
-        aria-label={`${label} — ${item.title}`}
+        aria-label={`${label} — ${localized.title}`}
         className="min-h-[50px] rounded-xl border border-white/14 bg-white/8 hover:bg-white/14 active:scale-98 px-3 py-2.5 flex items-center gap-2.5 text-left text-white transition-all cursor-pointer"
       >
         <span
@@ -163,40 +198,63 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-2xl px-4 pt-4 pb-3 space-y-5">
-      {/* 1. COMPACT HEADING & SEARCH */}
+      {/* 1. COMPACT HEADING, LANGUAGE SWITCHER & SEARCH */}
       <section className="space-y-3">
-        <div className="space-y-0.5">
-          <h1
-            id="page-main-heading"
-            tabIndex={-1}
-            className="font-display text-lg sm:text-xl font-extrabold text-white tracking-tight outline-none"
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="space-y-0.5 min-w-0">
+            <h1
+              id="page-main-heading"
+              tabIndex={-1}
+              className="font-display text-lg sm:text-xl font-extrabold text-white tracking-tight outline-none"
+            >
+              {t.homeTitle}
+            </h1>
+            <p className="text-xs text-slate-300">{t.homeSubtitle}</p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Dil Seçimi"
+            className="inline-flex items-center rounded-xl border border-white/15 bg-white/8 p-0.5 shrink-0"
           >
-            Hasta Bilgilendirme Videoları
-          </h1>
-          <p className="text-xs text-slate-300">
-            İzlemek istediğiniz konuya dokunun
-          </p>
+            {(['tr', 'en', 'ar'] as AppLang[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLang(code)}
+                aria-pressed={lang === code}
+                className={cn(
+                  'min-h-[34px] min-w-[34px] rounded-lg px-2 text-[11px] font-extrabold uppercase transition-colors cursor-pointer',
+                  lang === code
+                    ? 'bg-[#0D6E6E] text-white'
+                    : 'text-slate-300 hover:text-white'
+                )}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="relative">
           <Search
-            className="w-4 h-4 text-slate-300 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-slate-300 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             aria-hidden="true"
           />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Konu ara (Örn: Kalp, İnme, Tansiyon, Yanık)..."
-            aria-label="Konu ara"
-            className="w-full h-11 rounded-xl border border-white/15 bg-white/8 pl-10 pr-10 text-xs sm:text-sm text-white placeholder:text-slate-300 outline-none focus:border-[#5EEAD4] focus:bg-white/12 transition-colors"
+            placeholder={t.searchPlaceholder}
+            aria-label={t.searchAria}
+            className="w-full h-11 rounded-xl border border-white/15 bg-white/8 ps-10 pe-10 text-xs sm:text-sm text-white placeholder:text-slate-300 outline-none focus:border-[#5EEAD4] focus:bg-white/12 transition-colors"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              aria-label="Aramayı temizle"
-              className="min-h-[38px] min-w-[38px] absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+              aria-label={t.searchClear}
+              className="min-h-[38px] min-w-[38px] absolute end-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -212,9 +270,9 @@ export const HomePage: React.FC = () => {
               type="button"
               data-voice-control="true"
               onClick={unlockAudioAndStart}
-              className="w-full min-h-[48px] rounded-xl bg-[#0D6E6E] hover:bg-[#0B5C5C] px-4 py-2.5 flex items-center justify-between gap-2 text-left text-xs sm:text-sm font-extrabold text-white cursor-pointer"
+              className="w-full min-h-[48px] rounded-xl bg-[#0D6E6E] hover:bg-[#0B5C5C] px-4 py-2.5 flex items-center justify-between gap-2 text-start text-xs sm:text-sm font-extrabold text-white cursor-pointer"
             >
-              <span>Sesli Anlatım ve Komutları Başlatmak İçin Dokunun</span>
+              <span>{t.voiceUnlockHome}</span>
               <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           ) : (
@@ -223,14 +281,14 @@ export const HomePage: React.FC = () => {
                 <p className="text-xs font-bold text-[#5EEAD4] truncate">
                   {voiceStatusMessage ||
                     (isListening || continuousListening
-                      ? 'Dinleniyor... Konu adını söyleyin (Örn: Kalp krizi)'
+                      ? t.listeningHint
                       : isSpeaking
-                      ? 'Seslendiriliyor...'
-                      : 'Sesli rehber etkin')}
+                      ? t.speakingHint
+                      : t.voiceActiveHint)}
                 </p>
                 {lastTranscript && (
                   <p className="text-[11px] text-slate-200 truncate">
-                    Algılanan komut: “{lastTranscript}”
+                    {t.detectedCommandPrefix} “{lastTranscript}”
                   </p>
                 )}
               </div>
@@ -243,7 +301,7 @@ export const HomePage: React.FC = () => {
                   className="min-h-[38px] inline-flex items-center gap-1 rounded-lg bg-[#0D6E6E] hover:bg-[#0B5C5C] px-2.5 py-1.5 text-[11px] font-extrabold text-white cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Konuları Say</span>
+                  <span>{t.voiceListTopicsBtn}</span>
                 </button>
 
                 <button
@@ -261,12 +319,12 @@ export const HomePage: React.FC = () => {
                   {isListening || continuousListening ? (
                     <>
                       <MicOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Dinlemeyi Durdur</span>
+                      <span>{t.voiceStopListenBtn}</span>
                     </>
                   ) : (
                     <>
                       <Mic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Komut Ver</span>
+                      <span>{t.voiceCommandBtn}</span>
                     </>
                   )}
                 </button>
@@ -276,11 +334,11 @@ export const HomePage: React.FC = () => {
                     type="button"
                     data-voice-control="true"
                     onClick={stopSpeaking}
-                    aria-label="Sesli Anlatımı Sustur"
+                    aria-label={t.voiceMuteBtn}
                     className="min-h-[38px] inline-flex items-center gap-1 rounded-lg bg-white/12 hover:bg-white/20 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
                   >
                     <VolumeX className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Sustur</span>
+                    <span>{t.voiceMuteBtn}</span>
                   </button>
                 )}
               </div>
@@ -316,11 +374,11 @@ export const HomePage: React.FC = () => {
       {trimmedQuery ? (
         <section className="space-y-2.5">
           <h2 className="font-display text-xs font-bold uppercase tracking-wider text-slate-300">
-            Arama Sonuçları ({filteredBySearch.length})
+            {t.searchResults} ({filteredBySearch.length})
           </h2>
           {filteredBySearch.length === 0 ? (
             <div className="rounded-xl border border-white/12 bg-white/5 p-5 text-center text-xs sm:text-sm text-slate-300">
-              Eşleşen konu bulunamadı.
+              {t.noSearchResults}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -333,7 +391,7 @@ export const HomePage: React.FC = () => {
           {[
             ...categories,
             ...(guides.some((g) => !categories.some((c) => c.key === g.category))
-              ? [{ key: '__diger__', title: 'Diğer Rehberler' }]
+              ? [{ key: '__diger__', title: t.otherGuides }]
               : []),
           ].map((sec) => {
             const items =
@@ -344,7 +402,7 @@ export const HomePage: React.FC = () => {
             return (
               <section key={sec.key} className="space-y-2">
                 <h2 className="font-display text-xs sm:text-sm font-extrabold text-[#5EEAD4] tracking-wide">
-                  {sec.title}
+                  {sec.key === '__diger__' ? t.otherGuides : getLocalizedCategoryTitle(sec, lang)}
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {items.map(renderTopicButton)}
@@ -357,8 +415,7 @@ export const HomePage: React.FC = () => {
 
       {/* 4. SHORT DISCLAIMER */}
       <p className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-2.5 text-[11px] sm:text-xs text-slate-300 leading-relaxed">
-        Videolar genel bilgilendirme amaçlıdır. Hayati acil durumlarda doğrudan sağlık personeline
-        başvurun veya <strong>112</strong>’yi arayın.
+        {t.disclaimer}
       </p>
     </div>
   );

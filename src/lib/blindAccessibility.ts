@@ -128,15 +128,19 @@ export function detectAssistiveTouchActivation(
 export function normalizeTurkishText(input: string): string {
   return input
     .toLocaleLowerCase('tr-TR')
-    .replace(/ı/g, 'i')
+    .replace(/[ıİîîïíì]/g, 'i')
     .replace(/ğ/g, 'g')
-    .replace(/ü/g, 'u')
+    .replace(/[üûúù]/g, 'u')
     .replace(/ş/g, 's')
-    .replace(/ö/g, 'o')
+    .replace(/[öôóò]/g, 'o')
     .replace(/ç/g, 'c')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/[âáàä]/g, 'a')
+    .replace(/[êéèë]/g, 'e')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[^a-z0-9\u0600-\u06FF\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -172,7 +176,7 @@ export interface ParsedVoiceCommand<T extends VoiceGuideCandidate = VoiceGuideCa
 }
 
 const VOICE_TOPIC_SYNONYMS: Record<string, string[]> = {
-  'triyaj-renkli-alanlar': ['triyaj', 'renkli alan', 'kirmizi alan', 'sari alan', 'yesil alan'],
+  'triyaj-renkli-alanlar': ['triyaj', 'renkli alan', 'kirmizi alan', 'sari alan', 'yesil alan', 'triage', 'color zones', 'الفرز'],
   'heimlich-manevrasi': [
     'heimlich',
     'haymlik',
@@ -183,26 +187,29 @@ const VOICE_TOPIC_SYNONYMS: Record<string, string[]> = {
     'nefes borusu',
     'yabanci cisim',
     'tikanma',
+    'choking',
+    'الاختناق',
+    'هيمليك',
   ],
-  'acil-servis-kurallari': ['acil servis kural', 'kurallar', 'refakatci', 'surec', 'bekleme'],
-  'alerji-guvenligi': ['alerji', 'anafilaksi', 'ilac alerji'],
-  'dusmeleri-onleme': ['dusme', 'dusmek', 'kayma', 'tekerlekli sandalye'],
-  'aydinlatilmis-onam': ['onam', 'aydinlatilmis onam', 'riza', 'izin belgesi'],
-  'kalp-krizi': ['kalp krizi', 'kalp', 'gogus agrisi'],
-  'inme-belirtileri': ['inme', 'felc', 'yuz kaymasi', 'kol gucsuzlugu'],
-  'bayilma-ve-koma': ['bayilma', 'koma', 'bilinc kaybi', 'bayildi'],
-  'yanik-ilk-yardim': ['yanik', 'yanma', 'sicak su'],
-  'kirik-ve-cikik': ['kirik', 'cikik', 'burkulma', 'atel'],
-  'yuksek-ates-yonetimi': ['yuksek ates', 'ates', 'ates dusur'],
-  'soguk-alginligi-grip': ['soguk alginligi', 'grip', 'nezle', 'oksuruk'],
-  'yuksek-dusuk-tansiyon': ['tansiyon', 'hipertansiyon', 'hipotansiyon', 'kan basinci'],
-  'bas-agrisi-vertigo': ['bas agrisi', 'vertigo', 'bas donmesi', 'migren'],
-  'panik-atak': ['panik atak', 'panik', 'nefes darligi', 'kaygi'],
-  'bulanti-ve-kusma': ['bulanti', 'kusma', 'mide bulantisi'],
-  'mide-mikrobu': ['mide mikrobu', 'ishal', 'karin agrisi', 'gastroenterit'],
-  'sivi-kaybi': ['sivi kaybi', 'susuzluk', 'dehidratasyon'],
-  'kabizlik-yonetimi': ['kabizlik', 'tuvalet'],
-  'adet-sancisi': ['adet sancisi', 'adet', 'regl', 'dismenore'],
+  'acil-servis-kurallari': ['acil servis kural', 'kurallar', 'refakatci', 'surec', 'bekleme', 'er rules', 'rules', 'قواعد الطوارئ'],
+  'alerji-guvenligi': ['alerji', 'anafilaksi', 'ilac alerji', 'allergy', 'الحساسية'],
+  'dusmeleri-onleme': ['dusme', 'dusmek', 'kayma', 'tekerlekli sandalye', 'fall prevention', 'السقوط'],
+  'aydinlatilmis-onam': ['onam', 'aydinlatilmis onam', 'riza', 'izin belgesi', 'consent', 'informed consent', 'الموافقة'],
+  'kalp-krizi': ['kalp krizi', 'kalp', 'gogus agrisi', 'heart attack', 'chest pain', 'قلبيه', 'نوبه قلبيه'],
+  'inme-belirtileri': ['inme', 'felc', 'yuz kaymasi', 'kol gucsuzlugu', 'stroke', 'السكته', 'جلطه'],
+  'bayilma-ve-koma': ['bayilma', 'koma', 'bilinc kaybi', 'bayildi', 'fainting', 'coma', 'الاغماء'],
+  'yanik-ilk-yardim': ['yanik', 'yanma', 'sicak su', 'burn', 'burns', 'الحروق'],
+  'kirik-ve-cikik': ['kirik', 'cikik', 'burkulma', 'atel', 'fracture', 'dislocation', 'sprain', 'الكسور'],
+  'yuksek-ates-yonetimi': ['yuksek ates', 'ates', 'ates dusur', 'high fever', 'fever', 'الحمي', 'حراره'],
+  'soguk-alginligi-grip': ['soguk alginligi', 'grip', 'nezle', 'oksuruk', 'cold', 'flu', 'الزكام', 'انفلونزا'],
+  'yuksek-dusuk-tansiyon': ['tansiyon', 'hipertansiyon', 'hipotansiyon', 'kan basinci', 'blood pressure', 'ضغط الدم'],
+  'bas-agrisi-vertigo': ['bas agrisi', 'vertigo', 'bas donmesi', 'migren', 'headache', 'dizziness', 'الصداع', 'دوار'],
+  'panik-atak': ['panik atak', 'panik', 'nefes darligi', 'kaygi', 'panic', 'panic attack', 'الهلع'],
+  'bulanti-ve-kusma': ['bulanti', 'kusma', 'mide bulantisi', 'nausea', 'vomiting', 'الغثيان', 'القيء'],
+  'mide-mikrobu': ['mide mikrobu', 'ishal', 'karin agrisi', 'gastroenterit', 'stomach bug', 'نزله معويه'],
+  'sivi-kaybi': ['sivi kaybi', 'susuzluk', 'dehidratasyon', 'dehydration', 'الجفاف', 'السوائل'],
+  'kabizlik-yonetimi': ['kabizlik', 'tuvalet', 'constipation', 'الامساك'],
+  'adet-sancisi': ['adet sancisi', 'adet', 'regl', 'dismenore', 'menstrual', 'cramps', 'الدوره'],
 };
 
 const TOPIC_FILLER_WORDS = new Set([
@@ -303,18 +310,22 @@ export function parseTurkishVoiceCommandDetail<
   const tokens = new Set(norm.split(' '));
   const hasWord = (w: string) => tokens.has(w);
 
-  // 1. Highest priority: 112 Emergency
+  // 1. Highest priority: 112 Emergency (TR / EN / AR)
   if (
     norm.includes('112') ||
     norm.includes('yuz on iki') ||
     norm.includes('ambulans') ||
     norm.includes('acil ara') ||
-    norm.includes('acil cagir')
+    norm.includes('acil cagir') ||
+    hasWord('ambulance') ||
+    hasWord('emergency') ||
+    norm.includes('اسعاف') ||
+    norm.includes('طوارئ')
   ) {
     return { intent: 'call112', confidence: 1, rawText: transcript };
   }
 
-  // 2. Global Home / Back navigation
+  // 2. Global Home / Back navigation (TR / EN / AR)
   if (
     norm.includes('ana sayfa') ||
     norm.includes('anasayfa') ||
@@ -325,12 +336,17 @@ export function parseTurkishVoiceCommandDetail<
     norm.includes('tum sorular') ||
     norm === 'geri' ||
     norm === 'cikis' ||
-    norm === 'cik'
+    norm === 'cik' ||
+    hasWord('home') ||
+    norm.includes('main page') ||
+    norm.includes('go back') ||
+    norm.includes('الرئيسيه') ||
+    norm.includes('رجوع')
   ) {
     return { intent: 'home', confidence: 0.95, rawText: transcript };
   }
 
-  // 3. List all available topics
+  // 3. List all available topics (TR / EN / AR)
   if (
     norm.includes('konulari say') ||
     norm.includes('konulari oku') ||
@@ -341,7 +357,10 @@ export function parseTurkishVoiceCommandDetail<
     norm.includes('videolari listele') ||
     norm.includes('ne var') ||
     norm === 'listele' ||
-    norm === 'konular'
+    norm === 'konular' ||
+    norm.includes('list topics') ||
+    hasWord('topics') ||
+    norm.includes('المواضيع')
   ) {
     return { intent: 'list_topics', confidence: 0.95, rawText: transcript };
   }
@@ -352,7 +371,9 @@ export function parseTurkishVoiceCommandDetail<
     norm === 'sesli yardim' ||
     norm.includes('komutlar') ||
     norm.includes('ne soyleyebilirim') ||
-    norm.includes('neler soyleyebilirim')
+    norm.includes('neler soyleyebilirim') ||
+    norm === 'help' ||
+    norm === 'مساعده'
   ) {
     return { intent: 'help', confidence: 0.9, rawText: transcript };
   }
@@ -362,7 +383,10 @@ export function parseTurkishVoiceCommandDetail<
     norm.includes('buyuk yazi') ||
     norm.includes('yaziyi buyut') ||
     norm.includes('aa arti') ||
-    norm.includes('yazi boyutu')
+    norm.includes('yazi boyutu') ||
+    norm.includes('large text') ||
+    norm.includes('bigger text') ||
+    norm.includes('تكبير الخط')
   ) {
     return { intent: 'big_text', confidence: 0.9, rawText: transcript };
   }
@@ -372,7 +396,10 @@ export function parseTurkishVoiceCommandDetail<
     norm.includes('adimlari oku') ||
     norm.includes('yazili adim') ||
     hasWord('adimlar') ||
-    norm.includes('maddeleri oku')
+    norm.includes('maddeleri oku') ||
+    norm.includes('read steps') ||
+    hasWord('steps') ||
+    norm.includes('الخطوات')
   ) {
     return { intent: 'steps', confidence: 0.9, rawText: transcript };
   }
@@ -383,7 +410,9 @@ export function parseTurkishVoiceCommandDetail<
     norm.includes('yonu') ||
     norm.includes('tarif') ||
     norm.includes('nereye') ||
-    norm.includes('nerede')
+    norm.includes('nerede') ||
+    hasWord('directions') ||
+    norm.includes('الاتجاه')
   ) {
     return { intent: 'direction', confidence: 0.9, rawText: transcript };
   }
@@ -397,19 +426,30 @@ export function parseTurkishVoiceCommandDetail<
     norm.includes('bekle') ||
     hasWord('kes') ||
     norm.includes('sesi kes') ||
-    norm.includes('sustur')
+    norm.includes('sustur') ||
+    hasWord('stop') ||
+    hasWord('pause') ||
+    norm.includes('توقف') ||
+    norm.includes('ايقاف')
   ) {
     return { intent: 'stop', confidence: 0.9, rawText: transcript };
   }
 
   // 8. Playback speed & repeat
-  if (norm.includes('yavas') || hasWord('agir')) {
+  if (norm.includes('yavas') || hasWord('agir') || hasWord('slow') || norm.includes('بطيء')) {
     return { intent: 'slow', confidence: 0.9, rawText: transcript };
   }
   if (norm.includes('normal hiz') || norm === 'normal' || norm.includes('hizli')) {
     return { intent: 'normal', confidence: 0.85, rawText: transcript };
   }
-  if (norm.includes('tekrar') || norm.includes('bastan') || norm.includes('yeniden')) {
+  if (
+    norm.includes('tekrar') ||
+    norm.includes('bastan') ||
+    norm.includes('yeniden') ||
+    hasWord('repeat') ||
+    hasWord('restart') ||
+    norm.includes('اعاده')
+  ) {
     return { intent: 'repeat', confidence: 0.9, rawText: transcript };
   }
 
@@ -432,7 +472,11 @@ export function parseTurkishVoiceCommandDetail<
     hasWord('anlat') ||
     hasWord('oynat') ||
     hasWord('devam') ||
-    hasWord('ac')
+    hasWord('ac') ||
+    hasWord('play') ||
+    hasWord('start') ||
+    hasWord('listen') ||
+    norm.includes('تشغيل')
   ) {
     return { intent: 'play', confidence: 0.85, rawText: transcript };
   }
@@ -507,6 +551,7 @@ function splitSpeechChunks(text: string, maxLen = 190): string[] {
 export function speakTurkishText(
   text: string,
   options: {
+    lang?: 'tr-TR' | 'en-US' | 'ar-SA';
     rate?: number;
     onStart?: () => void;
     onEnd?: () => void;
@@ -518,6 +563,9 @@ export function speakTurkishText(
     options.onBlocked?.();
     return () => {};
   }
+
+  const speechLocale = options.lang || 'tr-TR';
+  const langPrefix = speechLocale.slice(0, 2).toLowerCase();
 
   const chunks = splitSpeechChunks(text);
   if (chunks.length === 0) {
@@ -538,11 +586,11 @@ export function speakTurkishText(
   };
   activeTtsCancel = cancel;
 
-  const pickTurkishVoice = (): SpeechSynthesisVoice | undefined => {
+  const pickPreferredVoice = (): SpeechSynthesisVoice | undefined => {
     const voices = window.speechSynthesis.getVoices();
     return (
-      voices.find((v) => v.lang.toLowerCase() === 'tr-tr') ||
-      voices.find((v) => v.lang.toLowerCase().startsWith('tr'))
+      voices.find((v) => v.lang.toLowerCase() === speechLocale.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix))
     );
   };
 
@@ -571,13 +619,13 @@ export function speakTurkishText(
 
     try {
       const utter = new SpeechSynthesisUtterance(chunks[idx]);
-      utter.lang = 'tr-TR';
+      utter.lang = speechLocale;
       utter.rate = options.rate ?? 1;
-      const trVoice = pickTurkishVoice();
+      const matchedVoice = pickPreferredVoice();
       try {
-        if (trVoice) utter.voice = trVoice;
+        if (matchedVoice) utter.voice = matchedVoice;
       } catch {
-        // Fallback cleanly to utter.lang = 'tr-TR' on exotic Android WebViews
+        // Fallback cleanly to utter.lang on exotic Android WebViews
       }
 
       utter.onstart = () => {
@@ -636,6 +684,7 @@ export function startContinuousVoiceListener<
   T extends VoiceGuideCandidate = VoiceGuideCandidate,
 >(options: {
   guides?: T[];
+  lang?: 'tr-TR' | 'en-US' | 'ar-SA';
   continuousRestart?: boolean;
   onCommand: (parsed: ParsedVoiceCommand<T>) => void;
   onStateChange?: (listening: boolean, statusMsg?: string) => void;
@@ -678,7 +727,7 @@ export function startContinuousVoiceListener<
     if (stoppedByCaller) return;
     const recognition = new Ctor();
     activeRec = recognition;
-    recognition.lang = 'tr-TR';
+    recognition.lang = options.lang || 'tr-TR';
     recognition.interimResults = false;
     recognition.maxAlternatives = 3;
     // Android Chrome behaves most reliably with single-utterance sessions restarted manually

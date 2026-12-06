@@ -153,6 +153,8 @@ export function createAciloraCdnMiddleware(projectRoot) {
   const statePath = path.join(storageRoot, 'platform-state-v5.json');
   const adminAccountPath = path.join(storageRoot, 'admin-account.json');
   const sessionSecretPath = path.join(storageRoot, 'session-secret.key');
+  const loginAttemptsPath = path.join(storageRoot, 'login-attempts.json');
+  const analyticsPath = path.join(storageRoot, 'analytics-v1.json');
 
   [storageRoot, cdnRoot, imagesDir, videosDir, audioDir, tmpChunksDir].forEach((dir) => {
     fs.mkdirSync(dir, { recursive: true });
@@ -233,7 +235,138 @@ export function createAciloraCdnMiddleware(projectRoot) {
     res.setHeader('Set-Cookie', cookieParts.join('; '));
   };
 
-  const loginAttempts = new Map();
+  const createEmptyAnalytics = () => ({
+    totals: {
+      homeViews: 0,
+      guideViews: 0,
+      nfcScans: 0,
+      voiceCommands: 0,
+      blindModeHits: 0,
+    },
+    bySlug: {},
+    byLang: { tr: 0, en: 0, ar: 0 },
+    byDay: {},
+  });
+
+  const readAnalytics = () => {
+    try {
+      if (fs.existsSync(analyticsPath)) {
+        const raw = JSON.parse(fs.readFileSync(analyticsPath, 'utf8'));
+        const base = createEmptyAnalytics();
+        return {
+          totals: { ...base.totals, ...(raw.totals || {}) },
+          bySlug: raw.bySlug && typeof raw.bySlug === 'object' ? raw.bySlug : {},
+          byLang: { ...base.byLang, ...(raw.byLang || {}) },
+          byDay: raw.byDay && typeof raw.byDay === 'object' ? raw.byDay : {},
+        };
+      }
+    } catch {
+      // Recreate cleanly below
+    }
+    return createEmptyAnalytics();
+  };
+
+  const writeAnalytics = (data) => {
+    const tmp = `${analyticsPath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, analyticsPath);
+  };
+
+  const readLoginAttempts = () => {
+    const now = Date.now();
+    try {
+      if (fs.existsSync(loginAttemptsPath)) {
+        const parsed = JSON.parse(fs.readFileSync(loginAttemptsPath, 'utf8'));
+        const cleaned = {};
+        for (const [k, v] of Object.entries(parsed || {})) {
+          if (v && typeof v.resetAt === 'number' && v.resetAt > now) {
+            cleaned[k] = { count: Number(v.count) || 0, resetAt: v.resetAt };
+          }
+        }
+        return cleaned;
+      }
+    } catch {
+      // Ignore corrupt attempts cache
+    }
+    return {};
+  };
+
+  const writeLoginAttempts = (attemptsObj) => {
+    try {
+      const tmp = `${loginAttemptsPath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(attemptsObj), 'utf8');
+      fs.renameSync(tmp, loginAttemptsPath);
+    } catch {
+      // Best-effort persistence
+    }
+  };
+
+  const isSameOriginRequest = (req) => {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    if (!expectedHost) return true;
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      return originHost === expectedHost;
+    } catch {
+      return false;
+    }
+  };
+
+  const cleanupOrphanCdnMedia = (stateObj, minAgeMs = 10 * 60 * 1000) => {
+    const referenced = new Set();
+    const guides = Array.isArray(stateObj?.guides) ? stateObj.guides : [];
+    const collect = (rawUrl) => {
+      if (typeof rawUrl !== 'string') return;
+      const cleanUrl = rawUrl.split('?')[0].split('#')[0];
+      const match = /^\/cdn\/(images|videos|audio)\/([^/]+)$/.exec(cleanUrl);
+      if (match) {
+        referenced.add(`${match[1]}/${path.basename(match[2])}`);
+      }
+    };
+    for (const g of guides) {
+      if (!g || typeof g !== 'object') continue;
+      collect(g.imageUrl);
+      collect(g.videoUrl);
+      collect(g.audioUrl);
+      if (Array.isArray(g.videoSlides)) {
+        for (const slide of g.videoSlides) {
+          if (slide && typeof slide === 'object') collect(slide.imageUrl);
+        }
+      }
+    }
+
+    const cutoff = Date.now() - minAgeMs;
+    let removedCount = 0;
+    let freedBytes = 0;
+    const dirEntries = [
+      ['images', imagesDir],
+      ['videos', videosDir],
+      ['audio', audioDir],
+    ];
+    for (const [folder, dirPath] of dirEntries) {
+      if (!fs.existsSync(dirPath)) continue;
+      for (const file of fs.readdirSync(dirPath)) {
+        const key = `${folder}/${file}`;
+        if (referenced.has(key)) continue;
+        const fullPath = path.join(dirPath, file);
+        try {
+          const st = fs.statSync(fullPath);
+          if (st.isFile() && st.mtimeMs < cutoff) {
+            fs.unlinkSync(fullPath);
+            removedCount += 1;
+            freedBytes += st.size;
+          }
+        } catch {
+          // Skip locked/missing files
+        }
+      }
+    }
+    return { removedCount, freedBytes };
+  };
+
+  const analyticsIpHits = new Map();
 
   const getAuthenticatedSession = (req) => {
     const cookies = parseCookies(req.headers.cookie || '');
@@ -291,9 +424,15 @@ export function createAciloraCdnMiddleware(projectRoot) {
         if (!sess) {
           return sendJson(res, 200, { authenticated: false });
         }
+        const account = ensureAdminAccount();
         return sendJson(res, 200, {
           authenticated: true,
-          user: { email: sess.email, name: sess.name, role: sess.role },
+          user: {
+            email: sess.email,
+            name: sess.name,
+            role: sess.role,
+            usingDefaultPassword: verifyPassword('Acilora!2026', account.passwordHash),
+          },
         });
       }
 
@@ -301,7 +440,8 @@ export function createAciloraCdnMiddleware(projectRoot) {
         const forwardedIp = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
         const clientIp = forwardedIp || String(req.socket?.remoteAddress || 'local');
         const now = Date.now();
-        const attemptInfo = loginAttempts.get(clientIp) || { count: 0, resetAt: now + 60_000 };
+        const attempts = readLoginAttempts();
+        const attemptInfo = attempts[clientIp] || { count: 0, resetAt: now + 60_000 };
         if (now > attemptInfo.resetAt) {
           attemptInfo.count = 0;
           attemptInfo.resetAt = now + 60_000;
@@ -324,18 +464,25 @@ export function createAciloraCdnMiddleware(projectRoot) {
 
         if (!validEmail || !validPass) {
           attemptInfo.count += 1;
-          loginAttempts.set(clientIp, attemptInfo);
+          attempts[clientIp] = attemptInfo;
+          writeLoginAttempts(attempts);
           return sendJson(res, 401, {
             error: 'Kurumsal e-posta adresi veya parola hatalı.',
           });
         }
 
-        loginAttempts.delete(clientIp);
+        delete attempts[clientIp];
+        writeLoginAttempts(attempts);
         issueSessionCookie(res, req, account, remember);
 
         return sendJson(res, 200, {
           authenticated: true,
-          user: { email: account.email, name: account.name, role: account.role },
+          user: {
+            email: account.email,
+            name: account.name,
+            role: account.role,
+            usingDefaultPassword: verifyPassword('Acilora!2026', account.passwordHash),
+          },
         });
       }
 
@@ -348,6 +495,9 @@ export function createAciloraCdnMiddleware(projectRoot) {
       }
 
       if (pathname === '/api/auth/change-password' && req.method === 'POST') {
+        if (!isSameOriginRequest(req)) {
+          return sendJson(res, 403, { error: 'Geçersiz kaynak isteği.' });
+        }
         const sess = getAuthenticatedSession(req);
         if (!sess) {
           return sendJson(res, 401, { error: 'Oturum süresi doldu.' });
@@ -449,6 +599,9 @@ export function createAciloraCdnMiddleware(projectRoot) {
 
       /* 2. PROTECTED ADMIN MEDIA UPLOADS (Direct + Chunked Nginx-Safe Upload) */
       if (req.method === 'POST' && pathname === '/api/cdn/upload-chunk') {
+        if (!isSameOriginRequest(req)) {
+          return sendJson(res, 403, { error: 'Geçersiz kaynak isteği.' });
+        }
         if (!getAuthenticatedSession(req)) {
           return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
         }
@@ -541,6 +694,9 @@ export function createAciloraCdnMiddleware(projectRoot) {
       }
 
       if (req.method === 'POST' && pathname === '/api/cdn/upload-image') {
+        if (!isSameOriginRequest(req)) {
+          return sendJson(res, 403, { error: 'Geçersiz kaynak isteği.' });
+        }
         if (!getAuthenticatedSession(req)) {
           return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
         }
@@ -587,6 +743,9 @@ export function createAciloraCdnMiddleware(projectRoot) {
         req.method === 'POST' &&
         (pathname === '/api/cdn/upload-video' || pathname === '/api/cdn/upload-audio')
       ) {
+        if (!isSameOriginRequest(req)) {
+          return sendJson(res, 403, { error: 'Geçersiz kaynak isteği.' });
+        }
         if (!getAuthenticatedSession(req)) {
           return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
         }
@@ -671,6 +830,9 @@ export function createAciloraCdnMiddleware(projectRoot) {
         }
 
         if (req.method === 'POST') {
+          if (!isSameOriginRequest(req)) {
+            return sendJson(res, 403, { error: 'Geçersiz kaynak isteği.' });
+          }
           if (!getAuthenticatedSession(req)) {
             return sendJson(res, 401, { error: 'Değişiklikleri kaydetmek için yönetici girişi gereklidir.' });
           }
@@ -689,23 +851,149 @@ export function createAciloraCdnMiddleware(projectRoot) {
                 .filter((c) => c.key && c.title)
                 .slice(0, 50)
             : undefined;
+          const nextStatePayload = {
+            guides: parsed.guides,
+            alerts: parsed.alerts || [],
+            ...(categories ? { categories } : {}),
+          };
           const tmpPath = `${statePath}.${process.pid}.tmp`;
-          fs.writeFileSync(
-            tmpPath,
-            JSON.stringify(
-              {
-                guides: parsed.guides,
-                alerts: parsed.alerts || [],
-                ...(categories ? { categories } : {}),
-              },
-              null,
-              2
-            ),
-            'utf8'
-          );
+          fs.writeFileSync(tmpPath, JSON.stringify(nextStatePayload, null, 2), 'utf8');
           fs.renameSync(tmpPath, statePath);
+          try {
+            cleanupOrphanCdnMedia(nextStatePayload, 10 * 60 * 1000);
+          } catch {
+            // Cleanup is best-effort
+          }
           return sendJson(res, 200, { ok: true });
         }
+      }
+
+      /* 4. ANONYMOUS KVKK-SAFE USAGE ANALYTICS (Zero PII) */
+      if (pathname === '/api/analytics/hit' && req.method === 'POST') {
+        const forwardedIp = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+        const clientIp = forwardedIp || String(req.socket?.remoteAddress || 'local');
+        const now = Date.now();
+        const rl = analyticsIpHits.get(clientIp) || { count: 0, resetAt: now + 60_000 };
+        if (now > rl.resetAt) {
+          rl.count = 0;
+          rl.resetAt = now + 60_000;
+        }
+        rl.count += 1;
+        analyticsIpHits.set(clientIp, rl);
+        if (rl.count > 60) {
+          return sendJson(res, 429, { error: 'Çok fazla istek.' });
+        }
+
+        const rawBuf = await readRawBody(req, 4096);
+        let body = {};
+        try {
+          body = JSON.parse(rawBuf.toString('utf8') || '{}');
+        } catch {
+          return sendJson(res, 400, { error: 'Geçersiz istek.' });
+        }
+
+        const hitType = String(body.type || '');
+        if (!['home', 'guide', 'nfc', 'voice', 'blind'].includes(hitType)) {
+          return sendJson(res, 400, { error: 'Geçersiz olay türü.' });
+        }
+
+        const analytics = readAnalytics();
+        if (hitType === 'home') analytics.totals.homeViews += 1;
+        else if (hitType === 'guide') analytics.totals.guideViews += 1;
+        else if (hitType === 'nfc') analytics.totals.nfcScans += 1;
+        else if (hitType === 'voice') analytics.totals.voiceCommands += 1;
+        else if (hitType === 'blind') analytics.totals.blindModeHits += 1;
+
+        const lang = String(body.lang || '');
+        if (['tr', 'en', 'ar'].includes(lang) && (hitType === 'home' || hitType === 'guide')) {
+          analytics.byLang[lang] = (analytics.byLang[lang] || 0) + 1;
+        }
+
+        const rawSlug = typeof body.slug === 'string' ? body.slug.trim() : '';
+        if (rawSlug && /^[a-z0-9-]{1,80}$/.test(rawSlug) && (hitType === 'guide' || hitType === 'nfc')) {
+          analytics.bySlug[rawSlug] = (analytics.bySlug[rawSlug] || 0) + 1;
+        }
+
+        const dayKey = new Date().toISOString().slice(0, 10);
+        analytics.byDay[dayKey] = (analytics.byDay[dayKey] || 0) + 1;
+        const sortedDays = Object.keys(analytics.byDay).sort();
+        if (sortedDays.length > 30) {
+          for (const oldDay of sortedDays.slice(0, sortedDays.length - 30)) {
+            delete analytics.byDay[oldDay];
+          }
+        }
+
+        writeAnalytics(analytics);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      if (pathname === '/api/admin/analytics' && req.method === 'GET') {
+        if (!getAuthenticatedSession(req)) {
+          return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
+        }
+        return sendJson(res, 200, readAnalytics());
+      }
+
+      if (pathname === '/api/admin/analytics/reset' && req.method === 'POST') {
+        if (!isSameOriginRequest(req)) {
+          return sendJson(res, 403, { error: 'Geçersiz kaynak isteği.' });
+        }
+        if (!getAuthenticatedSession(req)) {
+          return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
+        }
+        const empty = createEmptyAnalytics();
+        writeAnalytics(empty);
+        return sendJson(res, 200, { ok: true, analytics: empty });
+      }
+
+      /* 5. ADMIN BACKUP & ORPHAN MEDIA CLEANUP */
+      if (pathname === '/api/admin/backup' && req.method === 'GET') {
+        if (!getAuthenticatedSession(req)) {
+          return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
+        }
+        let saved = { guides: [], alerts: [], categories: [] };
+        if (fs.existsSync(statePath)) {
+          try {
+            saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+          } catch {
+            // Keep fallback empty arrays
+          }
+        }
+        const payload = JSON.stringify(
+          {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            guides: Array.isArray(saved.guides) ? saved.guides : [],
+            alerts: Array.isArray(saved.alerts) ? saved.alerts : [],
+            categories: Array.isArray(saved.categories) ? saved.categories : [],
+          },
+          null,
+          2
+        );
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Disposition', 'attachment; filename="acilora-yedek.json"');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        return res.end(payload);
+      }
+
+      if (pathname === '/api/admin/cleanup-media' && req.method === 'POST') {
+        if (!isSameOriginRequest(req)) {
+          return sendJson(res, 403, { error: 'Geçersiz kaynak isteği.' });
+        }
+        if (!getAuthenticatedSession(req)) {
+          return sendJson(res, 401, { error: 'Yetkisiz işlem.' });
+        }
+        let savedState = { guides: [] };
+        if (fs.existsSync(statePath)) {
+          try {
+            savedState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+          } catch {
+            // Skip if missing
+          }
+        }
+        const result = cleanupOrphanCdnMedia(savedState, 60 * 1000);
+        return sendJson(res, 200, { ok: true, ...result });
       }
 
       return next();

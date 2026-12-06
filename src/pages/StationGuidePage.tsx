@@ -1,29 +1,42 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Mic, MicOff, PhoneCall, ShieldAlert, X } from 'lucide-react';
 import { useAcilora } from '@/store/aciloraStore';
 import { useVoiceAssistant, type VoiceActionDetail } from '@/context/VoiceAssistantContext';
 import { VoiceAndVideoGuide } from '@/components/media/VoiceAndVideoGuide';
+import { UI_STRINGS, getLocalizedGuide } from '@/lib/i18n';
+import { trackAnonymousHit } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 
 export const StationGuidePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
-  const { guides, alerts } = useAcilora();
+  const { guides, alerts, lang } = useAcilora();
+  const t = UI_STRINGS[lang];
   const { speak, isListening, continuousListening, toggleListening } = useVoiceAssistant();
   const [expandedStepsSlug, setExpandedStepsSlug] = useState<string | null>(null);
+  const trackedGuideSlugRef = useRef<string>('');
 
-  const guide =
+  const rawGuide =
     guides.find((g) => g.slug === slug) ||
     guides.find((g) => g.isMainEntrance) ||
     guides[0];
+  const guide = rawGuide ? getLocalizedGuide(rawGuide, lang) : undefined;
 
   const showSteps = Boolean(guide && expandedStepsSlug === guide.slug);
 
   useEffect(() => {
     if (guide) {
       document.title = `${guide.title} | Acilora`;
+      if (trackedGuideSlugRef.current !== guide.slug) {
+        trackedGuideSlugRef.current = guide.slug;
+        trackAnonymousHit({ type: 'guide', slug: guide.slug, lang });
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('oto') === '1' || params.get('nfc') === '1') {
+          trackAnonymousHit({ type: 'nfc', slug: guide.slug, lang });
+        }
+      }
     }
-  }, [guide]);
+  }, [guide, lang]);
 
   useEffect(() => {
     if (!guide) return;
@@ -77,7 +90,7 @@ export const StationGuidePage: React.FC = () => {
               toggleListening();
             }}
             aria-pressed={isListening || continuousListening}
-            aria-label={isListening || continuousListening ? 'Sesli Komutu Durdur' : 'Sesli Komut Ver'}
+            aria-label={isListening || continuousListening ? t.cmdStopLabel : t.cmdStartLabel}
             className={cn(
               'w-10 h-10 rounded-full flex items-center justify-center text-white shrink-0 transition-colors cursor-pointer',
               isListening || continuousListening
@@ -94,7 +107,7 @@ export const StationGuidePage: React.FC = () => {
 
           <Link
             to="/"
-            aria-label="Kapat ve Ana Sayfaya Dön"
+            aria-label={t.closeToHomeAria}
             className="w-10 h-10 rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -148,12 +161,12 @@ export const StationGuidePage: React.FC = () => {
               {showSteps ? (
                 <>
                   <ChevronUp className="w-4 h-4" aria-hidden="true" />
-                  Adımları Gizle
+                  {t.hideSteps}
                 </>
               ) : (
                 <>
                   <ChevronDown className="w-4 h-4" aria-hidden="true" />
-                  Yazılı Adımlar ({guide.steps.length})
+                  {t.showSteps} ({guide.steps.length})
                 </>
               )}
             </button>
@@ -167,7 +180,7 @@ export const StationGuidePage: React.FC = () => {
             )}
           >
             <PhoneCall className="w-3.5 h-3.5" aria-hidden="true" />
-            112 Acil
+            {t.emergency112Short}
           </a>
         </div>
 

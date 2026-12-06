@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAcilora, type VideoCaptionSlide } from '@/store/aciloraStore';
 import { useVoiceAssistant, type VoiceActionDetail } from '@/context/VoiceAssistantContext';
+import { UI_STRINGS } from '@/lib/i18n';
 import { loadMediaObjectUrl } from '@/lib/mediaStorage';
 import {
   HAPTIC_PATTERNS,
@@ -53,7 +54,8 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   hasCprMetronome,
 }) => {
   const location = useLocation();
-  const { blindAssistMode, enableBlindAssistMode } = useAcilora();
+  const { blindAssistMode, enableBlindAssistMode, lang } = useAcilora();
+  const t = UI_STRINGS[lang];
   const {
     speak,
     stopSpeaking,
@@ -509,7 +511,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
           onClick={() => startPlayback()}
           className="w-full min-h-[48px] rounded-xl bg-[#0D6E6E] hover:bg-[#0B5C5C] px-4 py-2.5 text-left text-white font-display text-xs sm:text-sm font-extrabold flex items-center justify-between gap-2 cursor-pointer"
         >
-          <span>Videoyu ve sesli anlatımı başlatmak için dokunun</span>
+          <span>{t.voiceUnlockGuide}</span>
           <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
         </button>
       ) : (
@@ -529,7 +531,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
           role="status"
           className="rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200"
         >
-          Bu video dosyasının ses düzeyi çok düşük olduğu için metin otomatik seslendiriliyor.
+          {t.silentRescueNotice}
         </div>
       )}
 
@@ -574,7 +576,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
           <button
             type="button"
             onClick={togglePlay}
-            aria-label="Videoyu Oynat"
+            aria-label={t.playVideo}
             className="absolute inset-0 m-auto w-16 h-16 rounded-full bg-[#0D6E6E]/92 hover:bg-[#0F8A8A] text-white flex items-center justify-center shadow-2xl border-2 border-white/35 cursor-pointer active:scale-95 transition-transform"
           >
             <Play className="w-7 h-7 fill-current ml-0.5" aria-hidden="true" />
@@ -593,7 +595,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
             )}
           >
             <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-            {cprActive ? '110/dk Açık' : '110/dk Ritim'}
+            {cprActive ? t.cprOn : t.cprOff}
           </button>
         )}
       </div>
@@ -634,12 +636,12 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
               {isPlaying ? (
                 <>
                   <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                  Duraklat
+                  {t.pauseBtn}
                 </>
               ) : (
                 <>
                   <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                  Oynat
+                  {t.playBtn}
                 </>
               )}
             </button>
@@ -647,7 +649,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
             <button
               type="button"
               onClick={restartFromBeginning}
-              aria-label="Baştan başlat"
+              aria-label={t.restartBtn}
               className="min-h-[38px] min-w-[36px] rounded-lg bg-white/10 hover:bg-white/18 text-white flex items-center justify-center cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -663,8 +665,8 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
               type="button"
               onClick={toggleMute}
               aria-pressed={isMuted}
-              aria-label={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
-              title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
+              aria-label={isMuted ? t.unmuteBtn : t.muteBtn}
+              title={isMuted ? t.unmuteBtn : t.muteBtn}
               className={cn(
                 'min-h-[38px] min-w-[36px] rounded-lg flex items-center justify-center text-white cursor-pointer',
                 isMuted ? 'bg-[#B91C1C]' : 'bg-white/10 hover:bg-white/18'
@@ -695,7 +697,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
               data-voice-control="true"
               onClick={handleVoiceCommand}
               aria-pressed={micActive}
-              aria-label={micActive ? 'Sesli Komutu Durdur' : 'Sesli Komut Ver'}
+              aria-label={micActive ? t.cmdStopLabel : t.cmdStartLabel}
               className={cn(
                 'min-h-[38px] min-w-[36px] rounded-lg flex items-center justify-center text-white cursor-pointer',
                 micActive ? 'bg-[#B91C1C]' : 'bg-white/10 hover:bg-white/18'

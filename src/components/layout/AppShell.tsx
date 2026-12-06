@@ -4,10 +4,12 @@ import { Eye, Mic, MicOff, PhoneCall, Volume2, VolumeX } from 'lucide-react';
 import { AciloraLogo } from '@/components/brand/AciloraLogo';
 import { useAcilora } from '@/store/aciloraStore';
 import { useVoiceAssistant } from '@/context/VoiceAssistantContext';
+import { UI_STRINGS } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { highLegibility, toggleHighLegibility } = useAcilora();
+  const { highLegibility, toggleHighLegibility, lang } = useAcilora();
+  const t = UI_STRINGS[lang];
   const {
     blindAssistMode,
     isListening,
@@ -34,12 +36,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   if (isVideoPlayerRoute) {
     return (
       <div className="min-h-dvh w-full overflow-x-clip bg-[#081220] text-white">
-        <a
-          href="#page-main-heading"
-          className="visually-hidden focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-[#0B192C]"
-        >
-          Videoya ve sesli anlatıma geç
-        </a>
+          <a
+            href="#page-main-heading"
+            className="visually-hidden focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-[#0B192C]"
+          >
+            {t.skipToVideo}
+          </a>
         <div role="status" aria-live="polite" className="visually-hidden">
           {voiceStatusMessage}
         </div>
@@ -59,7 +61,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         href="#page-main-heading"
         className="visually-hidden focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-[#0B192C]"
       >
-        Ana içeriğe geç
+        {t.skipToMain}
       </a>
 
       {/* Global screen-reader announcement region */}
@@ -87,8 +89,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               data-voice-control="true"
               onClick={toggleAutoVoiceMode}
               aria-pressed={blindAssistMode}
-              aria-label={blindAssistMode ? 'Sesli Rehber Modu Açık' : 'Sesli Rehber Modu Aç'}
-              title="Sesli Rehber Modu"
+              aria-label={blindAssistMode ? t.voiceModeOn : t.voiceModeOff}
+              title={t.voiceModeOff}
               className={cn(
                 'min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer',
                 blindAssistMode
@@ -103,7 +105,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               ) : (
                 <VolumeX className="w-4 h-4 shrink-0" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">Sesli</span>
+              <span className="hidden sm:inline">{t.voiceModeBtn}</span>
             </button>
 
             <button
@@ -111,8 +113,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               data-voice-control="true"
               onClick={toggleListening}
               aria-pressed={micActive}
-              aria-label={micActive ? 'Sesli Komut Dinleniyor, Durdur' : 'Sesli Komut Ver'}
-              title="Sesli Komut (Türkçe)"
+              aria-label={micActive ? t.cmdStopLabel : t.cmdStartLabel}
+              title={t.cmdStartLabel}
               className={cn(
                 'min-h-[40px] min-w-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors cursor-pointer',
                 micActive
@@ -127,14 +129,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               ) : (
                 <Mic className="w-4 h-4 shrink-0" aria-hidden="true" />
               )}
-              <span className="hidden sm:inline">{micActive ? 'Dinliyor' : 'Komut'}</span>
+              <span className="hidden sm:inline">{micActive ? t.cmdListening : t.cmdBtn}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleHighLegibility}
               aria-pressed={highLegibility}
-              aria-label={highLegibility ? 'AA+ Büyük Yazı Açık' : 'AA+ Büyük Yazı'}
+              aria-label={highLegibility ? t.largeTextOnLabel : t.largeTextLabel}
               className={cn(
                 'min-h-[40px] inline-flex items-center gap-1 rounded-xl border px-2.5 sm:px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer',
                 highLegibility
@@ -150,11 +152,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
             <a
               href="tel:112"
-              aria-label="112 Acil Ara"
+              aria-label={t.call112Aria}
               className="min-h-[40px] inline-flex items-center gap-1 rounded-xl bg-[#B91C1C] hover:bg-red-700 px-2.5 sm:px-3.5 py-1.5 text-xs font-extrabold text-white"
             >
               <PhoneCall className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>112</span>
+              <span>{t.call112}</span>
             </a>
           </div>
         </div>
@@ -171,19 +173,19 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       >
         <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-semibold">
           <Link to="/kvkk" className="min-h-[36px] px-2 inline-flex items-center hover:underline">
-            KVKK Aydınlatma
+            {t.footerKvkk}
           </Link>
           <Link
             to="/gizlilik-politikasi"
             className="min-h-[36px] px-2 inline-flex items-center hover:underline"
           >
-            Gizlilik
+            {t.footerPrivacy}
           </Link>
           <Link
             to="/cerez-politikasi"
             className="min-h-[36px] px-2 inline-flex items-center hover:underline"
           >
-            Çerez Politikası
+            {t.footerCookie}
           </Link>
         </div>
       </footer>

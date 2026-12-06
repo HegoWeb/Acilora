@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { AciloraProvider } from '@/store/aciloraStore';
 import { VoiceAssistantProvider } from '@/context/VoiceAssistantContext';
+import { ErrorBoundary } from '@/components/layout/ErrorBoundary';
 import { AppShell } from '@/components/layout/AppShell';
 import { HomePage } from '@/pages/HomePage';
 
@@ -31,8 +32,9 @@ function LegacyStationRedirect() {
 
 export function App() {
   return (
-    <AciloraProvider>
-      <BrowserRouter>
+    <ErrorBoundary>
+      <AciloraProvider>
+        <BrowserRouter>
         <Suspense
           fallback={
             <div className="mx-auto max-w-2xl px-4 py-12 text-sm font-semibold text-slate-600">
@@ -69,6 +71,7 @@ export function App() {
         </Suspense>
       </BrowserRouter>
     </AciloraProvider>
+    </ErrorBoundary>
   );
 }
 

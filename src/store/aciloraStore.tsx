@@ -4,6 +4,7 @@ import {
   detectAssistiveTouchActivation,
   detectSystemAccessibilityPreference,
 } from '@/lib/blindAccessibility';
+import type { AppLang } from '@/lib/i18n';
 
 /** Category key (slug). Categories are managed from the admin panel. */
 export type GuideCategory = string;
@@ -692,14 +693,18 @@ interface PlatformState {
   categories: GuideCategoryDef[];
   highLegibility: boolean;
   blindAssistMode: boolean;
+  lang: AppLang;
 }
 
 interface AciloraContextValue extends PlatformState {
   toggleHighLegibility: () => void;
   toggleBlindAssistMode: () => void;
   enableBlindAssistMode: () => void;
+  setLang: (lang: AppLang) => void;
   upsertGuide: (guide: GuideItem) => void;
   deleteGuide: (id: string) => void;
+  moveGuide: (id: string, direction: -1 | 1) => void;
+  importPlatformState: (raw: unknown) => { ok: boolean; message: string };
   addAlert: (alert: Omit<UrgentAlert, 'id' | 'updatedAt'>) => void;
   toggleAlertActive: (id: string) => void;
   deleteAlert: (id: string) => void;
@@ -736,6 +741,15 @@ function sanitizeCategories(raw: unknown): GuideCategoryDef[] | null {
   return list.length > 0 ? list : null;
 }
 
+function resolveInitialLang(savedLang?: unknown): AppLang {
+  if (typeof window !== 'undefined') {
+    const qp = new URLSearchParams(window.location.search).get('lang');
+    if (qp === 'tr' || qp === 'en' || qp === 'ar') return qp;
+  }
+  if (savedLang === 'tr' || savedLang === 'en' || savedLang === 'ar') return savedLang;
+  return 'tr';
+}
+
 function loadInitialState(): PlatformState {
   const sys = detectSystemAccessibilityPreference();
   try {
@@ -754,6 +768,7 @@ function loadInitialState(): PlatformState {
             Boolean(parsed.highLegibility) || sys.prefersHighContrast || sys.largeOsFontScale,
           blindAssistMode:
             Boolean(parsed.blindAssistMode) || sys.shouldAutoEnableBlindAssist,
+          lang: resolveInitialLang(parsed.lang),
         };
       }
     }
@@ -766,6 +781,7 @@ function loadInitialState(): PlatformState {
     categories: DEFAULT_CATEGORIES,
     highLegibility: sys.prefersHighContrast || sys.largeOsFontScale,
     blindAssistMode: sys.shouldAutoEnableBlindAssist,
+    lang: resolveInitialLang(),
   };
 }
 
@@ -773,11 +789,14 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [state, setState] = useState<PlatformState>(loadInitialState);
   const pendingSyncRef = useRef(false);
   const latestStateRef = useRef(state);
-  latestStateRef.current = state;
 
   useEffect(() => {
+    latestStateRef.current = state;
     document.documentElement.dataset.legibility = state.highLegibility ? 'high' : 'normal';
     document.documentElement.dataset.blindAssist = state.blindAssistMode ? 'on' : 'off';
+    const isAdminRoute = window.location.pathname.startsWith('/yonetim-paneli');
+    document.documentElement.lang = isAdminRoute ? 'tr' : state.lang;
+    document.documentElement.dir = !isAdminRoute && state.lang === 'ar' ? 'rtl' : 'ltr';
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
@@ -972,6 +991,95 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }));
   };
 
+  const setLang = (lang: AppLang) => {
+    setState((prev) => (prev.lang === lang ? prev : { ...prev, lang }));
+  };
+
+  const moveGuide = (id: string, direction: -1 | 1) => {
+    broadcastUpdate((prev) => {
+      const targetGuide = prev.guides.find((g) => g.id === id);
+      if (!targetGuide) return prev;
+      const siblingIndices: number[] = [];
+      prev.guides.forEach((g, idx) => {
+        if (g.category === targetGuide.category) siblingIndices.push(idx);
+      });
+      const posInCat = siblingIndices.findIndex((i) => prev.guides[i].id === id);
+      const swapPos = posInCat + direction;
+      if (posInCat < 0 || swapPos < 0 || swapPos >= siblingIndices.length) return prev;
+      const idxA = siblingIndices[posInCat];
+      const idxB = siblingIndices[swapPos];
+      const nextGuides = [...prev.guides];
+      [nextGuides[idxA], nextGuides[idxB]] = [nextGuides[idxB], nextGuides[idxA]];
+      return { ...prev, guides: nextGuides };
+    });
+  };
+
+  const importPlatformState = (raw: unknown): { ok: boolean; message: string } => {
+    if (!raw || typeof raw !== 'object') {
+      return { ok: false, message: 'Geçersiz JSON dosyası.' };
+    }
+    const obj = raw as Record<string, unknown>;
+    if (!Array.isArray(obj.guides) || obj.guides.length === 0) {
+      return { ok: false, message: 'Yedek dosyasında geçerli rehber listesi bulunamadı.' };
+    }
+    const cleanedGuides: GuideItem[] = obj.guides
+      .filter((g): g is GuideItem => Boolean(g) && typeof (g as GuideItem).slug === 'string' && typeof (g as GuideItem).title === 'string')
+      .map((g) => ({
+        ...g,
+        id: String(g.id || `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+        slug: sanitizeText(g.slug),
+        title: sanitizeText(g.title),
+        shortLabel: g.shortLabel ? sanitizeText(g.shortLabel) : '',
+        qrCodeLabel: sanitizeText(g.qrCodeLabel || 'QR').toUpperCase(),
+        locationLabel: sanitizeText(g.locationLabel || ''),
+        durationLabel: sanitizeText(g.durationLabel || '01:00'),
+        category: normalizeCategory(g.category),
+        triageTone: (['red', 'amber', 'green', 'teal'].includes(g.triageTone) ? g.triageTone : 'teal') as TriageTone,
+        imageUrl: sanitizeMediaRef(g.imageUrl) || '/images/posters/triyaj-renkli-alanlar.webp?v=2',
+        imageAlt: sanitizeText(g.imageAlt || g.title),
+        videoUrl: sanitizeMediaRef(g.videoUrl),
+        audioUrl: sanitizeMediaRef(g.audioUrl),
+        summary: sanitizeText(g.summary || ''),
+        blindDirection: g.blindDirection ? sanitizeText(g.blindDirection) : '',
+        audioScript: sanitizeText(g.audioScript || ''),
+        importantWarning: g.importantWarning ? sanitizeText(g.importantWarning) : '',
+        steps: Array.isArray(g.steps) ? g.steps.map(sanitizeText).filter(Boolean) : [],
+        neverDoList: Array.isArray(g.neverDoList) ? g.neverDoList.map(sanitizeText).filter(Boolean) : [],
+        videoSlides: Array.isArray(g.videoSlides) ? g.videoSlides : [],
+      }));
+
+    if (cleanedGuides.length === 0) {
+      return { ok: false, message: 'İçe aktarılacak geçerli rehber kaydı bulunamadı.' };
+    }
+
+    const cleanedCategories = sanitizeCategories(obj.categories) || latestStateRef.current.categories;
+    const cleanedAlerts: UrgentAlert[] = Array.isArray(obj.alerts)
+      ? obj.alerts
+          .filter((a): a is UrgentAlert => Boolean(a) && typeof (a as UrgentAlert).message === 'string')
+          .map((a) => ({
+            id: String(a.id || `al-${Date.now()}`),
+            title: sanitizeText(a.title || 'BİLGİLENDİRME'),
+            message: sanitizeText(a.message),
+            severity: (['critical', 'warning', 'info'].includes(a.severity) ? a.severity : 'info') as 'critical' | 'warning' | 'info',
+            targetSlug: sanitizeText(a.targetSlug || 'all'),
+            active: Boolean(a.active),
+            updatedAt: sanitizeText(a.updatedAt || 'Canlı'),
+          }))
+      : latestStateRef.current.alerts;
+
+    broadcastUpdate((prev) => ({
+      ...prev,
+      guides: cleanedGuides,
+      categories: cleanedCategories,
+      alerts: cleanedAlerts,
+    }));
+
+    return {
+      ok: true,
+      message: `${cleanedGuides.length} rehber ve ${cleanedCategories.length} kategori yedekten geri yüklendi.`,
+    };
+  };
+
   const addAlert = (alert: Omit<UrgentAlert, 'id' | 'updatedAt'>) => {
     const newAlert: UrgentAlert = {
       id: `al-${Date.now()}`,
@@ -1063,6 +1171,7 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
       categories: DEFAULT_CATEGORIES,
       highLegibility: false,
       blindAssistMode: prev.blindAssistMode,
+      lang: prev.lang,
     }));
   };
 
@@ -1073,8 +1182,11 @@ export const AciloraProvider: React.FC<{ children: React.ReactNode }> = ({ child
         toggleHighLegibility,
         toggleBlindAssistMode,
         enableBlindAssistMode,
+        setLang,
         upsertGuide,
         deleteGuide,
+        moveGuide,
+        importPlatformState,
         addAlert,
         toggleAlertActive,
         deleteAlert,
