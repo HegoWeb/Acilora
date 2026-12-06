@@ -109,3 +109,12 @@ dialog::backdrop {
     animation: none !important;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0b192c !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
