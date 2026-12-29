@@ -504,11 +504,15 @@ export function isSpeechSynthesisSupported(): boolean {
 let activeTtsCancel: (() => void) | null = null;
 
 export function stopTurkishSpeech(): void {
+  const wasActive = activeTtsCancel !== null;
   activeTtsCancel?.();
   activeTtsCancel = null;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
-      window.speechSynthesis.cancel();
+      // Avoid poking speechSynthesis.cancel() when idle (can disturb iOS AVAudioSession on video play)
+      if (wasActive || window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.speechSynthesis.cancel();
+      }
     } catch {
       // Ignore
     }

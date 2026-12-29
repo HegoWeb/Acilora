@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'acilora-shell-v1';
-const RUNTIME_CACHE = 'acilora-runtime-v1';
+const SHELL_CACHE = 'acilora-shell-v2';
+const RUNTIME_CACHE = 'acilora-runtime-v2';
 
 const PRECACHE_URLS = [
   '/',
@@ -42,6 +42,14 @@ function shouldBypass(url, req) {
   if (url.origin !== self.location.origin) return true;
   if (req.headers.has('range')) return true;
   const p = url.pathname;
+  if (
+    p.startsWith('/videos/') ||
+    p.startsWith('/cdn/videos/') ||
+    p.startsWith('/cdn/audio/') ||
+    /\.(?:mp4|webm|mov|m4v|m4a|mp3|wav|ogg)$/i.test(p)
+  ) {
+    return true;
+  }
   if (
     p.startsWith('/yonetim-paneli') ||
     p.startsWith('/admin') ||

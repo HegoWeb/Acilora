@@ -59,6 +59,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   const {
     speak,
     stopSpeaking,
+    isSpeaking,
     isListening,
     continuousListening,
     toggleListening,
@@ -78,7 +79,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const [silentAudioRescueActive, setSilentAudioRescueActive] = useState(false);
+  const [videoLoadError, setVideoLoadError] = useState(false);
   const [speechRate, setSpeechRate] = useState<0.85 | 1>(1);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(55);
@@ -92,7 +93,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const startPlaybackRef = useRef<(customRate?: 0.85 | 1) => void>(() => {});
   const autoPlayedRouteRef = useRef<string>('');
-  const checkedAudioProbeUrlRef = useRef<string>('');
+  const retriedMp4FallbackRef = useRef<boolean>(false);
 
   useEffect(() => {
     const createdUrls: string[] = [];
@@ -151,67 +152,32 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
   const startPlayback = useCallback(
     (customRate?: 0.85 | 1) => {
       const rateToUse = customRate || speechRate;
-      stopSpeaking();
+      if (isSpeaking) {
+        stopSpeaking();
+      }
       triggerHaptic(HAPTIC_PATTERNS.startVoice);
       setAwaitingFirstTouchForNfc(false);
 
-      if (resolvedVideo && videoElRef.current) {
+      if (resolvedVideo && !videoLoadError && videoElRef.current) {
         videoElRef.current.muted = isMuted;
         videoElRef.current.volume = 1;
         videoElRef.current.playbackRate = rateToUse;
-        videoElRef.current
-          .play()
-          .then(() => {
-            setIsPlaying(true);
-            // Rescue legacy silent .webm files encoded at -80dB cleanly via Turkish TTS audioScript
-            if (
-              !isMuted &&
-              audioScript &&
-              resolvedVideo.toLowerCase().includes('.webm') &&
-              resolvedVideo.startsWith('/cdn/') &&
-              checkedAudioProbeUrlRef.current !== resolvedVideo
-            ) {
-              checkedAudioProbeUrlRef.current = resolvedVideo;
-              fetch(resolvedVideo)
-                .then((r) => (r.ok ? r.arrayBuffer() : null))
-                .then(async (ab) => {
-                  if (!ab) return;
-                  const AudioCtor =
-                    window.AudioContext ||
-                    (window as unknown as { webkitAudioContext: typeof AudioContext })
-                      .webkitAudioContext;
-                  if (!AudioCtor) return;
-                  const probeCtx = new AudioCtor();
-                  try {
-                    const decoded = await probeCtx.decodeAudioData(ab);
-                    const ch = decoded.getChannelData(0);
-                    let maxAbs = 0;
-                    for (let i = 0; i < ch.length; i += 8) {
-                      const v = Math.abs(ch[i]);
-                      if (v > maxAbs) maxAbs = v;
-                      if (maxAbs >= 0.002) break;
-                    }
-                    if (maxAbs < 0.002 && videoElRef.current && !videoElRef.current.paused) {
-                      setSilentAudioRescueActive(true);
-                      speak(audioScript, { rate: rateToUse });
-                    }
-                  } finally {
-                    probeCtx.close().catch(() => {});
-                  }
-                })
-                .catch(() => {});
-            } else if (!isMuted && silentAudioRescueActive && audioScript) {
-              speak(audioScript, { rate: rateToUse });
-            }
-          })
-          .catch(() => {
-            setIsPlaying(false);
-            setAwaitingFirstTouchForNfc(true);
-          });
+        const playPromise = videoElRef.current.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise
+            .then(() => setIsPlaying(true))
+            .catch(() => {
+              setIsPlaying(false);
+              setAwaitingFirstTouchForNfc(true);
+            });
+        } else {
+          setIsPlaying(true);
+        }
         return;
       }
 
       if (resolvedAudio && audioElRef.current) {
+        audioElRef.current.muted = isMuted;
         audioElRef.current.playbackRate = rateToUse;
         audioElRef.current
           .play()
@@ -223,7 +189,7 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
         return;
       }
 
-      // Fallback TTS only when an item has neither video nor uploaded audio
+      // Fallback TTS when an item has neither playable video nor uploaded audio
       setIsPlaying(true);
       speak(fullSpokenText, {
         rate: rateToUse,
@@ -231,15 +197,15 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       });
     },
     [
-      audioScript,
       fullSpokenText,
       isMuted,
+      isSpeaking,
       resolvedAudio,
       resolvedVideo,
-      silentAudioRescueActive,
       speak,
       speechRate,
       stopSpeaking,
+      videoLoadError,
     ]
   );
 
@@ -369,17 +335,17 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     if (!awaitingFirstTouchForNfc) return;
     const onTouch = (ev: Event) => {
       const target = ev.target instanceof HTMLElement ? ev.target : null;
-      if (target?.closest('[data-voice-control="true"], a[href^="tel:"]')) return;
+      // Never intercept real button/link/media clicks (preserves iOS Safari user gesture)
+      if (target?.closest('button, a, video, audio, input')) return;
       setAwaitingFirstTouchForNfc(false);
       startPlaybackRef.current();
     };
-    window.addEventListener('pointerdown', onTouch, { once: true });
-    return () => window.removeEventListener('pointerdown', onTouch);
+    window.addEventListener('click', onTouch, { once: true });
+    return () => window.removeEventListener('click', onTouch);
   }, [awaitingFirstTouchForNfc]);
 
-  // Silent Double-Tap & Shake-to-Play
+  // Silent Double-Tap (desktop/non-touch) & Shake-to-Play
   useEffect(() => {
-    let lastTap = 0;
     let lastShake = 0;
     let px: number | null = null;
     let py: number | null = null;
@@ -392,18 +358,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
       if (isCtrl(ev.target)) return;
       enableBlindAssistMode();
       togglePlay();
-    };
-    const onTouchEnd = (ev: TouchEvent) => {
-      if (isCtrl(ev.target)) return;
-      const now = Date.now();
-      if (now - lastTap > 40 && now - lastTap < 340) {
-        ev.preventDefault();
-        enableBlindAssistMode();
-        togglePlay();
-        lastTap = 0;
-      } else {
-        lastTap = now;
-      }
     };
     const onMotion = (ev: DeviceMotionEvent) => {
       const a = ev.accelerationIncludingGravity;
@@ -423,11 +377,9 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     };
 
     window.addEventListener('dblclick', onDbl);
-    window.addEventListener('touchend', onTouchEnd, { passive: false });
     window.addEventListener('devicemotion', onMotion);
     return () => {
       window.removeEventListener('dblclick', onDbl);
-      window.removeEventListener('touchend', onTouchEnd);
       window.removeEventListener('devicemotion', onMotion);
     };
   }, [enableBlindAssistMode, togglePlay]);
@@ -485,8 +437,6 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
     }
     if (nextMuted) {
       stopSpeaking();
-    } else if (silentAudioRescueActive && isPlaying && audioScript) {
-      speak(audioScript, { rate: speechRate });
     }
   };
 
@@ -526,25 +476,21 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
         )
       )}
 
-      {silentAudioRescueActive && (
-        <div
-          role="status"
-          className="rounded-xl border border-amber-400/35 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200"
-        >
-          {t.silentRescueNotice}
-        </div>
-      )}
-
       {/* CLEAN UNOBSTRUCTED 9:16 VERTICAL VIDEO FRAME (Burned-in subtitles stay 100% visible!) */}
-      <div className="relative mx-auto w-full aspect-[9/16] max-h-[66dvh] rounded-2xl overflow-hidden border border-white/15 bg-black shadow-lg">
-        {resolvedVideo ? (
+      <div className="relative mx-auto w-full max-w-[340px] sm:max-w-[360px] aspect-[9/16] max-h-[60dvh] rounded-2xl overflow-hidden border border-white/15 bg-black shadow-lg">
+        {resolvedVideo && !videoLoadError ? (
           <video
             ref={videoElRef}
             playsInline
+            {...({ 'webkit-playsinline': 'true', 'x5-playsinline': 'true' } as Record<string, string>)}
             preload="metadata"
             poster={resolvedPoster}
             src={resolvedVideo}
             onLoadedMetadata={(e) => {
+              const d = e.currentTarget.duration;
+              if (Number.isFinite(d) && d > 0) setDuration(d);
+            }}
+            onDurationChange={(e) => {
               const d = e.currentTarget.duration;
               if (Number.isFinite(d) && d > 0) setDuration(d);
             }}
@@ -553,8 +499,16 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
             onPause={() => setIsPlaying(false)}
             onEnded={() => setIsPlaying(false)}
             onError={() => {
+              if (
+                !retriedMp4FallbackRef.current &&
+                /\.webm(\?.*)?$/i.test(resolvedVideo)
+              ) {
+                retriedMp4FallbackRef.current = true;
+                setResolvedVideo(resolvedVideo.replace(/\.webm(\?.*)?$/i, '.mp4$1'));
+                return;
+              }
               setIsPlaying(false);
-              setResolvedVideo('');
+              setVideoLoadError(true);
             }}
             onClick={togglePlay}
             className="w-full h-full object-contain bg-black cursor-pointer"
@@ -570,6 +524,22 @@ export const VoiceAndVideoGuide: React.FC<VoiceAndVideoGuideProps> = ({
             onClick={togglePlay}
             className="w-full h-full object-cover cursor-pointer"
           />
+        )}
+
+        {videoLoadError && (
+          <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/80 px-3 py-2 flex items-center justify-between gap-2 text-xs text-white">
+            <span>Video yüklenemedi; sesli anlatım aktif.</span>
+            <button
+              type="button"
+              onClick={() => {
+                retriedMp4FallbackRef.current = false;
+                setVideoLoadError(false);
+              }}
+              className="rounded-lg bg-[#0D6E6E] px-2.5 py-1 font-bold text-white cursor-pointer shrink-0"
+            >
+              Tekrar Dene
+            </button>
+          </div>
         )}
 
         {/* Center Play Overlay ONLY when paused */}

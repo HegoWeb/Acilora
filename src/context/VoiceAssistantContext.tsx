@@ -498,10 +498,10 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
   useEffect(() => {
     if (!needsTouchUnlock) return;
-    const onFirstPointer = (ev: Event) => {
+    const onFirstClick = (ev: Event) => {
       const target = ev.target instanceof HTMLElement ? ev.target : null;
-      // Direct click on a guide button or 112 naturally starts its own flow without overriding speech
-      if (target?.closest('button[data-topic-slug], a[href^="tel:"], button[data-voice-control]')) {
+      // Never intercept button, link, or media clicks (required for iOS Safari video user-gesture rules)
+      if (target?.closest('button, a, video, audio, input')) {
         setNeedsTouchUnlock(false);
         return;
       }
@@ -513,8 +513,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       unlockAudioAndStart();
     };
 
-    window.addEventListener('pointerdown', onFirstPointer, { once: true });
-    return () => window.removeEventListener('pointerdown', onFirstPointer);
+    window.addEventListener('click', onFirstClick, { once: true });
+    return () => window.removeEventListener('click', onFirstClick);
   }, [needsTouchUnlock, unlockAudioAndStart]);
 
   useEffect(() => {

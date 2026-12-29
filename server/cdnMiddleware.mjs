@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import ffmpegStatic from 'ffmpeg-static';
 import sharp from 'sharp';
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -314,6 +316,198 @@ export function createAciloraCdnMiddleware(projectRoot) {
     }
   };
 
+  const resolveFfmpegBin = () => {
+    if (ffmpegStatic && fs.existsSync(ffmpegStatic)) {
+      try {
+        fs.chmodSync(ffmpegStatic, 0o755);
+      } catch {
+        // Ignore chmod errors on Windows
+      }
+      return ffmpegStatic;
+    }
+    return 'ffmpeg';
+  };
+
+  const isFaststartIosMp4 = (buf) => {
+    if (!buf || buf.length < 32 || buf.length > 18 * 1024 * 1024) return false;
+    if (buf.subarray(4, 8).toString('latin1') !== 'ftyp') return false;
+    const head = buf.subarray(0, Math.min(buf.length, 131072)).toString('latin1');
+    const hasMoov = head.includes('moov');
+    const hasH264 = head.includes('avc1');
+    const hasIncompatible =
+      head.includes('hev1') ||
+      head.includes('hvc1') ||
+      head.includes('vp09') ||
+      head.includes('av01');
+    return hasMoov && hasH264 && !hasIncompatible;
+  };
+
+  const transcodeFileToIosMp4 = (inputPath, outputPath) =>
+    new Promise((resolve, reject) => {
+      const bin = resolveFfmpegBin();
+      const args = [
+        '-y',
+        '-i',
+        inputPath,
+        '-vf',
+        "scale='min(720,iw)':'min(1280,ih)':force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2",
+        '-c:v',
+        'libx264',
+        '-preset',
+        'superfast',
+        '-crf',
+        '24',
+        '-pix_fmt',
+        'yuv420p',
+        '-profile:v',
+        'main',
+        '-level',
+        '4.0',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        '-ar',
+        '44100',
+        '-ac',
+        '2',
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ];
+      execFile(bin, args, { timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        resolve();
+      });
+    });
+
+  const processUploadedVideoBuffer = async (rawBuf, origName) => {
+    const baseName = `${safeSlug(origName)}-${Date.now()}`;
+    const filename = `${baseName}.mp4`;
+    const outPath = path.join(videosDir, filename);
+
+    if (isFaststartIosMp4(rawBuf)) {
+      fs.writeFileSync(outPath, rawBuf);
+      return { filename, outPath, size: rawBuf.length, format: 'mp4' };
+    }
+
+    const rawExt = path.extname(String(origName || '')).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.bin';
+    const tempIn = path.join(tmpChunksDir, `${baseName}-in${rawExt}`);
+    const tempOut = path.join(tmpChunksDir, `${baseName}-out.mp4`);
+    fs.writeFileSync(tempIn, rawBuf);
+
+    try {
+      await transcodeFileToIosMp4(tempIn, tempOut);
+      if (fs.existsSync(tempOut) && fs.statSync(tempOut).size > 1024) {
+        fs.renameSync(tempOut, outPath);
+        return { filename, outPath, size: fs.statSync(outPath).size, format: 'mp4' };
+      }
+    } catch (err) {
+      console.error('[Acilora] FFmpeg transcode fallback:', err?.message || err);
+    } finally {
+      try {
+        if (fs.existsSync(tempIn)) fs.unlinkSync(tempIn);
+      } catch {
+        // Ignore cleanup error
+      }
+      try {
+        if (fs.existsSync(tempOut)) fs.unlinkSync(tempOut);
+      } catch {
+        // Ignore cleanup error
+      }
+    }
+
+    // Fallback: save original bytes if ffmpeg is unavailable
+    const fallbackExt =
+      ['.mp4', '.webm', '.mov', '.m4v'].includes(rawExt) ? rawExt : '.mp4';
+    const fallbackName = `${baseName}${fallbackExt}`;
+    const fallbackPath = path.join(videosDir, fallbackName);
+    fs.writeFileSync(fallbackPath, rawBuf);
+    return {
+      filename: fallbackName,
+      outPath: fallbackPath,
+      size: rawBuf.length,
+      format: fallbackExt.slice(1),
+    };
+  };
+
+  let webmMigrationRunning = false;
+  const migrateExistingWebmVideos = async () => {
+    if (webmMigrationRunning) return;
+    webmMigrationRunning = true;
+    try {
+      if (!fs.existsSync(videosDir)) return;
+      const files = fs.readdirSync(videosDir);
+      const convertedMap = new Map();
+
+      for (const file of files) {
+        if (!/\.(webm|mov)$/i.test(file)) continue;
+        const base = file.replace(/\.(webm|mov)$/i, '');
+        const srcPath = path.join(videosDir, file);
+        const mp4Name = `${base}.mp4`;
+        const mp4Path = path.join(videosDir, mp4Name);
+
+        if (fs.existsSync(mp4Path) && fs.statSync(mp4Path).size > 1024) {
+          convertedMap.set(`/cdn/videos/${file}`, `/cdn/videos/${mp4Name}`);
+          continue;
+        }
+
+        const partPath = path.join(tmpChunksDir, `${base}.part.mp4`);
+        try {
+          console.log(`[Acilora] Converting legacy mobile video to iOS MP4: ${file}`);
+          await transcodeFileToIosMp4(srcPath, partPath);
+          if (fs.existsSync(partPath) && fs.statSync(partPath).size > 1024) {
+            fs.renameSync(partPath, mp4Path);
+            convertedMap.set(`/cdn/videos/${file}`, `/cdn/videos/${mp4Name}`);
+            console.log(`[Acilora] Converted successfully: ${mp4Name}`);
+          }
+        } catch (err) {
+          console.error(`[Acilora] Failed to convert ${file}:`, err?.message || err);
+        } finally {
+          try {
+            if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
+          } catch {
+            // Ignore cleanup error
+          }
+        }
+      }
+
+      if (convertedMap.size > 0 && fs.existsSync(statePath)) {
+        const rawState = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+        if (rawState && Array.isArray(rawState.guides)) {
+          let changed = false;
+          rawState.guides = rawState.guides.map((g) => {
+            if (g && typeof g.videoUrl === 'string') {
+              const cleanUrl = g.videoUrl.split('?')[0].split('#')[0];
+              if (convertedMap.has(cleanUrl)) {
+                changed = true;
+                return { ...g, videoUrl: convertedMap.get(cleanUrl) };
+              }
+            }
+            return g;
+          });
+          if (changed) {
+            const tmpState = `${statePath}.${process.pid}.mig.tmp`;
+            fs.writeFileSync(tmpState, JSON.stringify(rawState, null, 2), 'utf8');
+            fs.renameSync(tmpState, statePath);
+            console.log('[Acilora] Updated platform-state-v5.json with iOS MP4 URLs.');
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[Acilora] WebM migration error:', err?.message || err);
+    } finally {
+      webmMigrationRunning = false;
+    }
+  };
+
+  setTimeout(() => {
+    migrateExistingWebmVideos().catch(() => {});
+  }, 1200).unref?.();
+
   const cleanupOrphanCdnMedia = (stateObj, minAgeMs = 10 * 60 * 1000) => {
     const referenced = new Set();
     const guides = Array.isArray(stateObj?.guides) ? stateObj.guides : [];
@@ -544,8 +738,17 @@ export function createAciloraCdnMiddleware(projectRoot) {
           return sendJson(res, 403, { error: 'Geçersiz dizin.' });
         }
 
-        const cleanFile = path.basename(rawFile);
-        const targetPath = path.resolve(cdnRoot, folder, cleanFile);
+        let cleanFile = path.basename(rawFile);
+        let targetPath = path.resolve(cdnRoot, folder, cleanFile);
+        // Transparently serve converted iOS MP4 when clients request legacy .webm / .mov URLs
+        if (folder === 'videos' && /\.(webm|mov)$/i.test(cleanFile)) {
+          const siblingFile = cleanFile.replace(/\.(webm|mov)$/i, '.mp4');
+          const siblingPath = path.resolve(cdnRoot, 'videos', siblingFile);
+          if (siblingPath.startsWith(cdnRoot) && fs.existsSync(siblingPath)) {
+            cleanFile = siblingFile;
+            targetPath = siblingPath;
+          }
+        }
         if (!targetPath.startsWith(cdnRoot) || !fs.existsSync(targetPath)) {
           return sendJson(res, 404, { error: 'Dosya bulunamadı.' });
         }
@@ -661,13 +864,23 @@ export function createAciloraCdnMiddleware(projectRoot) {
         }
 
         const isVideo = mediaKind !== 'audio';
-        let ext = isVideo ? '.webm' : '.mp3';
         if (isVideo) {
-          ext =
-            mimeHeader.includes('mp4') || origName.toLowerCase().endsWith('.mp4')
-              ? '.mp4'
-              : '.webm';
-        } else if (mimeHeader.includes('wav') || origName.toLowerCase().endsWith('.wav')) {
+          const processed = await processUploadedVideoBuffer(fullBuf, origName);
+          const item = {
+            id: `med-${Date.now()}`,
+            type: 'video',
+            url: `/cdn/videos/${processed.filename}`,
+            originalBytes: origBytesHeader,
+            cdnBytes: processed.size,
+            format: processed.format,
+            createdAt: new Date().toISOString(),
+          };
+          appendManifestItem(item);
+          return sendJson(res, 200, item);
+        }
+
+        let ext = '.mp3';
+        if (mimeHeader.includes('wav') || origName.toLowerCase().endsWith('.wav')) {
           ext = '.wav';
         } else if (mimeHeader.includes('ogg') || origName.toLowerCase().endsWith('.ogg')) {
           ext = '.ogg';
@@ -675,15 +888,13 @@ export function createAciloraCdnMiddleware(projectRoot) {
           ext = '.m4a';
         }
 
-        const folder = isVideo ? 'videos' : 'audio';
         const filename = `${safeSlug(origName)}-${Date.now()}${ext}`;
-        const outDir = isVideo ? videosDir : audioDir;
-        fs.writeFileSync(path.join(outDir, filename), fullBuf);
+        fs.writeFileSync(path.join(audioDir, filename), fullBuf);
 
         const item = {
           id: `med-${Date.now()}`,
-          type: isVideo ? 'video' : 'audio',
-          url: `/cdn/${folder}/${filename}`,
+          type: 'audio',
+          url: `/cdn/audio/${filename}`,
           originalBytes: origBytesHeader,
           cdnBytes: fullBuf.length,
           format: ext.slice(1),
@@ -781,6 +992,21 @@ export function createAciloraCdnMiddleware(projectRoot) {
         const bunnyPullUrl = String(process.env.BUNNY_PULL_URL || '')
           .trim()
           .replace(/\/+$/, '');
+
+        if (isVideo && !(bunnyZone && bunnyKey && bunnyPullUrl.startsWith('https://'))) {
+          const processed = await processUploadedVideoBuffer(rawBuf, origName);
+          const item = {
+            id: `med-${Date.now()}`,
+            type: 'video',
+            url: `/cdn/videos/${processed.filename}`,
+            originalBytes: origBytesHeader,
+            cdnBytes: processed.size,
+            format: processed.format,
+            createdAt: new Date().toISOString(),
+          };
+          appendManifestItem(item);
+          return sendJson(res, 200, item);
+        }
 
         let finalCdnUrl = `/cdn/${folder}/${filename}`;
         if (bunnyZone && bunnyKey && bunnyPullUrl.startsWith('https://')) {

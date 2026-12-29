@@ -49,159 +49,6 @@ async function convertImageToWebpBlob(file: File): Promise<Blob> {
   });
 }
 
-async function compressVideoSilently(
-  file: File,
-  onProgress?: (msg: string) => void
-): Promise<Blob> {
-  if (typeof MediaRecorder === 'undefined') return file;
-
-  const probe = await new Promise<{ width: number; height: number; duration: number } | null>(
-    (resolve) => {
-      const v = document.createElement('video');
-      v.preload = 'metadata';
-      const u = URL.createObjectURL(file);
-      v.onloadedmetadata = () => {
-        URL.revokeObjectURL(u);
-        resolve({
-          width: v.videoWidth || 1280,
-          height: v.videoHeight || 720,
-          duration: Number.isFinite(v.duration) ? v.duration : 0,
-        });
-      };
-      v.onerror = () => {
-        URL.revokeObjectURL(u);
-        resolve(null);
-      };
-      v.src = u;
-    }
-  );
-
-  if (!probe || probe.duration <= 0 || probe.duration > 180) {
-    return file;
-  }
-
-  const currentBitrate = (file.size * 8) / probe.duration;
-  const targetBitrate = 950_000;
-  const isMp4Source =
-    file.type.toLowerCase().includes('mp4') || file.name.toLowerCase().endsWith('.mp4');
-  // Preserve already-optimized MP4 uploads directly (chunked upload handles up to 50 MB without breaking AAC audio or duration)
-  if (
-    (isMp4Source && file.size <= 22 * 1024 * 1024 && probe.height <= 1080) ||
-    (currentBitrate <= targetBitrate * 1.35 && probe.height <= 720)
-  ) {
-    return file;
-  }
-
-  const mime = [
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm',
-  ].find((m) => MediaRecorder.isTypeSupported(m));
-
-  if (!mime) return file;
-
-  return new Promise<Blob>((resolve) => {
-    const srcUrl = URL.createObjectURL(file);
-    const video = document.createElement('video');
-    video.src = srcUrl;
-    video.muted = false;
-    // Note: createMediaElementSource redirects audio away from speakers automatically;
-    // volume MUST stay 1.0 so the recorded stream retains 100% of the source audio gain.
-    video.volume = 1;
-    video.playsInline = true;
-
-    const scale = Math.min(1, 720 / Math.max(probe.height, 1));
-    const outW = Math.max(2, Math.round((probe.width * scale) / 2) * 2);
-    const outH = Math.max(2, Math.round((probe.height * scale) / 2) * 2);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx || typeof canvas.captureStream !== 'function') {
-      URL.revokeObjectURL(srcUrl);
-      resolve(file);
-      return;
-    }
-
-    const stream = canvas.captureStream(24);
-    let audioCtx: AudioContext | null = null;
-    try {
-      const AudioCtor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtor) {
-        audioCtx = new AudioCtor();
-        const srcNode = audioCtx.createMediaElementSource(video);
-        const destNode = audioCtx.createMediaStreamDestination();
-        srcNode.connect(destNode);
-        destNode.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
-      }
-    } catch {
-      // Continue silently if video has no audio track
-    }
-
-    const chunks: BlobPart[] = [];
-    let recorder: MediaRecorder;
-    try {
-      recorder = new MediaRecorder(stream, {
-        mimeType: mime,
-        videoBitsPerSecond: targetBitrate,
-        audioBitsPerSecond: 96_000,
-      });
-    } catch {
-      URL.revokeObjectURL(srcUrl);
-      audioCtx?.close().catch(() => {});
-      resolve(file);
-      return;
-    }
-
-    let animId = 0;
-    const renderFrame = () => {
-      if (!video.paused && !video.ended) {
-        ctx.drawImage(video, 0, 0, outW, outH);
-        const pct = Math.min(99, Math.round((video.currentTime / probe.duration) * 100));
-        onProgress?.(`Video hazırlanıyor (%${pct})...`);
-        animId = requestAnimationFrame(renderFrame);
-      }
-    };
-
-    recorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-    };
-
-    recorder.onstop = () => {
-      cancelAnimationFrame(animId);
-      URL.revokeObjectURL(srcUrl);
-      audioCtx?.close().catch(() => {});
-      const out = new Blob(chunks, { type: 'video/webm' });
-      resolve(out.size > 0 && out.size < file.size ? out : file);
-    };
-
-    video.onended = () => {
-      if (recorder.state !== 'inactive') recorder.stop();
-    };
-    video.onerror = () => {
-      cancelAnimationFrame(animId);
-      URL.revokeObjectURL(srcUrl);
-      audioCtx?.close().catch(() => {});
-      resolve(file);
-    };
-    video.onplay = () => {
-      audioCtx?.resume().catch(() => {});
-      if (recorder.state === 'inactive') {
-        recorder.start(250);
-      }
-      renderFrame();
-    };
-    video.play().catch(() => {
-      URL.revokeObjectURL(srcUrl);
-      audioCtx?.close().catch(() => {});
-      resolve(file);
-    });
-  });
-}
-
 function xhrSend(
   endpoint: string,
   blob: Blob,
@@ -370,20 +217,20 @@ export async function uploadVideoSilently(
     };
   }
 
-  const optimized = await compressVideoSilently(file, onProgress);
-  const extName =
-    optimized !== file && optimized.type.includes('webm')
-      ? file.name.replace(/\.[^.]+$/, '') + '.webm'
-      : file.name;
-
+  // Upload original file directly; server converts any non-iOS format into faststart H.264/AAC MP4
   const resp = await sendMediaNginxSafe(
     '/api/cdn/upload-video',
     'video',
-    optimized,
-    extName,
+    file,
+    file.name,
     file.size,
-    optimized.type || 'video/mp4',
-    (pct) => onProgress?.(`Video yükleniyor (%${pct})...`)
+    file.type || 'video/mp4',
+    (pct) =>
+      onProgress?.(
+        pct >= 99
+          ? 'Video iPhone ve mobil cihazlar için hazırlanıyor...'
+          : `Video yükleniyor (%${pct})...`
+      )
   );
   return { url: String(resp.url) };
 }
